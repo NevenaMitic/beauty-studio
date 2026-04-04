@@ -3,6 +3,7 @@
 import { z } from "zod"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
+import { useState, useEffect } from "react"
 
 import {
   Card,
@@ -16,116 +17,208 @@ import {
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
+import { toast } from "sonner"
 
+import {
+  Field,
+  FieldContent,
+  FieldLabel,
+  FieldError,
+} from "@/components/ui/field"
 
+import UploadImage from "./UploadImage"
+import { Category } from "@/types"
 
 const CategoryFormSchema = z.object({
-  title: z.string().min(1, "Naziv kategorije je obavezan").max(20),
+  name: z.string().min(1, "Naziv kategorije je obavezan").max(20),
   description: z
     .string()
     .min(2, "Opis kategorije je obavezan")
     .max(500)
     .trim(),
-  image: z.string(),
+  image: z.string().min(1, "Slika je obavezna"),
 })
 
-function CategoryForm() {
-  const form = useForm<z.infer<typeof CategoryFormSchema>>({
+type FormValues = z.infer<typeof CategoryFormSchema>
+
+interface CategoryFormProps {
+  onCreated?: () => void
+  category?: Category | null
+}
+
+function CategoryForm({ onCreated, category }: CategoryFormProps) {
+
+  const [image, setImage] = useState<string | null>(null)
+
+  const form = useForm<FormValues>({
     resolver: zodResolver(CategoryFormSchema),
     defaultValues: {
-      title: "",
+      name: "",
       description: "",
       image: "",
     },
   })
 
-  const onSubmit = async (values: z.infer<typeof CategoryFormSchema>) => {
-    console.log(values)
+  // Popunjavanje forme kada se edituje kategorija
+  useEffect(() => {
+
+    if (category) {
+      form.reset({
+        name: category.name ?? "",
+        description: category.description ?? "",
+        image: category.image ?? "",
+      })
+
+      setImage(category.image ?? null)
+
+    } else {
+      form.reset({
+        name: "",
+        description: "",
+        image: "",
+      })
+
+      setImage(null)
+    }
+
+  }, [category, form])
+
+  const onSubmit = async (values: FormValues) => {
+
+    const url = category
+      ? `/api/categories/${category._id}`
+      : "/api/categories"
+
+    const method = category ? "PUT" : "POST"
+
+    try {
+
+      const res = await fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(values),
+      })
+
+      if (!res.ok) throw new Error()
+
+      toast.success(
+        category
+          ? "Kategorija je uspešno izmenjena"
+          : "Kategorija je uspešno kreirana"
+      )
+
+      form.reset()
+      setImage(null)
+
+      onCreated?.()
+
+    } catch {
+      toast.error("Došlo je do greške")
+    }
   }
 
   return (
-    <Card className="h-full flex flex-col">
+    <Card className="h-full flex flex-col shadow-xl">
+
       <CardHeader>
-        <CardTitle>Kategorija</CardTitle>
+        <CardTitle>
+          {category ? "Izmena kategorije" : "Nova kategorija"}
+        </CardTitle>
+
         <CardDescription>
           Dodajte novu kategoriju ili izmenite postojeću.
         </CardDescription>
       </CardHeader>
 
-      <Form {...form}>
-        <form
-          onSubmit={form.handleSubmit(onSubmit)}
-          className="flex flex-col flex-1"
-        >
-          <CardContent className="flex flex-col justify-between flex-1 space-y-6">
+      <form
+        onSubmit={form.handleSubmit(onSubmit)}
+        className="flex flex-col justify-between flex-1"
+      >
 
-            {/* NAZIV */}
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Naziv</FormLabel>
-                  <FormControl>
-                    <Input placeholder="npr. Frizerske usluge" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+        <CardContent className="space-y-6">
 
-            {/* OPIS */}
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Opis</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Opis kategorije" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+          {/* NAZIV */}
+          <Field>
+            <FieldLabel>Naziv</FieldLabel>
 
-            {/* SLIKA */}
-            <FormField
-              control={form.control}
-              name="image"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Slika</FormLabel>
-                  <FormControl>
-                    <Input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) =>
-                        field.onChange(e.target.files?.[0]?.name || "")
-                      }
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <FieldContent>
+              <Input
+                placeholder="npr. Frizerske usluge"
+                {...form.register("name")}
+              />
+            </FieldContent>
 
-            <p className="text-xs text-muted-foreground mt-4">
-              Napomena: Svaka kartica predstavlja kategoriju za usluge (npr.
-              “Kosa”, “Nokti”). Sve izmene u ovoj formi – naziv, opis ili slika –
-              automatski se ažuriraju na sajtu i utiču na sve usluge povezane sa
-              ovom kategorijom.
-            </p>
+            <FieldError>
+              {form.formState.errors.name?.message}
+            </FieldError>
+          </Field>
 
-          </CardContent>
+          {/* OPIS */}
+          <Field>
+            <FieldLabel>Opis</FieldLabel>
 
-          <CardFooter>
-            <Button type="submit" className="w-full">
-              Sačuvaj kategoriju
-            </Button>
-          </CardFooter>
-        </form>
-      </Form>
+            <FieldContent>
+              <Textarea
+                placeholder="Opis kategorije"
+                {...form.register("description")}
+              />
+            </FieldContent>
+
+            <FieldError>
+              {form.formState.errors.description?.message}
+            </FieldError>
+          </Field>
+
+          {/* SLIKA */}
+          <Field>
+            <FieldLabel>Slika</FieldLabel>
+
+            <FieldContent>
+              <UploadImage
+                onUpload={(url) => {
+
+                  if (typeof url === "string") {
+                    setImage(url)
+                    form.setValue("image", url, {
+                      shouldValidate: true,
+                    })
+                  }
+
+                  if (url === null) {
+                    setImage(null)
+                    form.setValue("image", "", {
+                      shouldValidate: true,
+                    })
+                  }
+
+                }}
+              />
+            </FieldContent>
+
+            <FieldError>
+              {form.formState.errors.image?.message}
+            </FieldError>
+          </Field>
+
+          <p className="text-xs text-muted-foreground pb-1">
+            Napomena: Svaka kartica predstavlja kategoriju za usluge
+            (npr. “Kosa”, “Nokti”). Sve izmene u ovoj formi – naziv,
+            opis ili slika – automatski se ažuriraju na sajtu i utiču
+            na sve usluge povezane sa ovom kategorijom.
+          </p>
+
+        </CardContent>
+
+        <CardFooter>
+          <Button type="submit" className="w-full bg-primary text-white dark:text-black border border-primary-foreground">
+            {category ? "Sačuvaj izmene" : "Sačuvaj kategoriju"}
+          </Button>
+        </CardFooter>
+
+      </form>
+
     </Card>
   )
 }

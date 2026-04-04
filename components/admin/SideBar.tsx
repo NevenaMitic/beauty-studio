@@ -30,16 +30,11 @@ import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { UserButton, useUser } from "@clerk/nextjs"
 
-const mainItems = [
+const salonItems = [
     {
-        title: "Dashboard",
+        title: "Početna",
         url: "/admin",
         icon: Home,
-    },
-    {
-        title: "Kalendar",
-        url: "/admin/calendar",
-        icon: Calendar,
     },
     {
         title: "Kategorije",
@@ -56,6 +51,25 @@ const mainItems = [
         url: "/admin/gallery",
         icon: Images,
     },
+];
+
+const appointmentsItems = [
+    {
+        title: "Kalendar",
+        url:"/admin/calendar",
+        icon: Calendar
+    },
+    {
+        title:"Svi termini",
+        url:"/admin/appointments",
+        icon: List
+    },
+    {
+        title: "Dodaj termin",
+        url:"/services",
+        icon: Plus
+    }
+
 ]
 
 function SideBar() {
@@ -64,7 +78,7 @@ function SideBar() {
     if (!user) return null; 
 
     return (
-        <Sidebar collapsible="icon">
+        <Sidebar collapsible="icon" className="bg-sidebar">
             {/* HEADER */}
             <SidebarHeader className="py-4">
                 <SidebarMenu>
@@ -74,11 +88,11 @@ function SideBar() {
                                 <Image
                                     src="/logo.png"
                                     alt="Logo"
-                                    width={32}
-                                    height={32}
+                                    width={64}
+                                    height={64}
                                 />
-                                <span className="ml-2 font-bold text-lg">
-                                    Beauty Studio Admin
+                                <span className="ml-1 font-light text-base uppercase">
+                                    Leyluna Beauty Admin
                                 </span>
                             </Link>
                         </SidebarMenuButton>
@@ -95,7 +109,7 @@ function SideBar() {
                     <SidebarGroupLabel>Salon</SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
-                            {mainItems.map((item) => (
+                            {salonItems.map((item) => (
                                 <SidebarMenuItem key={item.title}>
                                     <SidebarMenuButton
                                         asChild
@@ -117,29 +131,19 @@ function SideBar() {
                     <SidebarGroupLabel>Zakazivanja</SidebarGroupLabel>
                     <SidebarGroupContent>
                         <SidebarMenu>
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    asChild
-                                    isActive={pathname === "/admin/appointments"}
-                                >
-                                    <Link href="/admin/appointments">
-                                        <List />
-                                        <span>Svi termini</span>
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-
-                            <SidebarMenuItem>
-                                <SidebarMenuButton
-                                    asChild
-                                    isActive={pathname === "/admin/appointments/new"}
-                                >
-                                    <Link href="/admin/appointments/new">
-                                        <Plus />
-                                        <span>Dodaj termin</span>
-                                    </Link>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
+                              {appointmentsItems.map((item) => (
+                                <SidebarMenuItem key={item.title}>
+                                    <SidebarMenuButton
+                                        asChild
+                                        isActive={pathname === item.url}
+                                    >
+                                        <Link href={item.url}>
+                                            <item.icon />
+                                            <span>{item.title}</span>
+                                        </Link>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            ))}
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
@@ -152,9 +156,9 @@ function SideBar() {
                             <SidebarMenuItem>
                                 <SidebarMenuButton
                                     asChild
-                                    isActive={pathname === "/settings"}
+                                    isActive={pathname === "/admin/info"}
                                 >
-                                    <Link href="/settings">
+                                    <Link href="/admin/info">
                                         <Settings />
                                         <span>Informacije o salonu</span>
                                     </Link>

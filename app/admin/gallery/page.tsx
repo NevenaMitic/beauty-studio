@@ -1,44 +1,100 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Upload } from "lucide-react"
+"use client"
+
+import { useEffect, useState } from "react"
 import Image from "next/image"
+import axios from "axios"
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { Button } from "@/components/ui/button"
+import UploadImage from "@/components/admin/UploadImage"
+import DeleteButton from "@/components/ui/delete-button"
+
+
+
+interface Category {
+  _id: string
+  name: string
+  galleryImages?: string[]
+}
 
 function GalleryPage() {
+
+  const [categories, setCategories] = useState<Category[]>([])
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
+  const [images, setImages] = useState<string[]>([])
+
+  // UCITAVANJE KATEGORIJA
+
+  const fetchCategories = async () => {
+    const res = await axios.get("/api/categories")
+    setCategories(res.data)
+  }
+
+  useEffect(() => {
+    fetchCategories()
+  }, [])
+
+  // KADA SE IZABERE KATEGORIJA
+  const handleSelectCategory = (category: Category) => {
+  setSelectedCategory(category)
+  setImages(category.galleryImages || [])
+}
+
+  //BRISANJE SLIKA
+  const handleDeleteImage = async (img: string) => {
+
+    if (!selectedCategory) return
+
+    const updatedImages = images.filter((i) => i !== img)
+
+    setImages(updatedImages)
+
+    await axios.patch(`/api/categories/${selectedCategory._id}`, {
+      galleryImages: updatedImages
+    })
+  }
+
+  // DODAVANJE SLIKA
+
+  const handleUpload = async (urls: string | string[] | null) => {
+
+    console.log("UPLOAD URLS:", urls)
+
+    if (!selectedCategory || !urls) return
+
+    const newImages = Array.isArray(urls) ? urls : [urls]
+
+    const updatedImages = [...new Set([...images, ...newImages])]
+
+    setImages(updatedImages)
+
+    await axios.patch(`/api/categories/${selectedCategory._id}`, {
+      galleryImages: updatedImages
+    })
+
+    setSelectedCategory({
+      ...selectedCategory,
+      galleryImages: updatedImages
+    })
+  }
+
   return (
     <div className="space-y-6 p-4">
+
       <div className="space-y-1">
         <h1 className="text-2xl font-semibold">Galerija</h1>
         <p className="text-sm text-muted-foreground">
-          Upravljajte slikama bannera i galerije salona.
+          Upravljajte slikama radova po kategorijama.
         </p>
       </div>
+
       <Separator />
 
-      {/* Banner */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Banner slika</CardTitle>
-        </CardHeader>
+      {/* KATEGORIJE */}
 
-        <CardContent className="space-y-4">
-          <div className="relative h-48 w-full overflow-hidden rounded-xl border">
-            <Image
-              src="/placeholder.jpg"
-              alt="Banner"
-              fill
-              className="object-cover"
-            />
-          </div>
+      <Card className="shadow-xl">
 
-          <Button className="gap-2">
-            <Upload size={16} />
-            Promeni banner
-          </Button>
-        </CardContent>
-      </Card>
-      {/* Categories */}
-      <Card>
         <CardHeader>
           <CardTitle>Kategorije</CardTitle>
         </CardHeader>
@@ -47,21 +103,18 @@ function GalleryPage() {
 
           <div className="flex flex-wrap gap-3">
 
-            <Button variant="outline">
-              Kosa
-            </Button>
+            {categories.map((cat) => (
 
-            <Button variant="outline">
-              Nokti
-            </Button>
+              <Button
+                key={cat._id}
+                variant={selectedCategory?._id === cat._id ? "default" : "outline"}
+                className="text-black dark:text-white shadow-xl"
+                onClick={() => handleSelectCategory(cat)}
+              >
+                {cat.name}
+              </Button>
 
-            <Button variant="outline">
-              Šminka
-            </Button>
-
-            <Button variant="outline">
-              Trepavice
-            </Button>
+            ))}
 
           </div>
 
@@ -70,51 +123,67 @@ function GalleryPage() {
           </p>
 
         </CardContent>
+
       </Card>
 
-      {/* Gallery images */}
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Slike u galeriji</CardTitle>
-           <Button className="gap-2">
-            <Upload size={16} />
-            Dodaj sliku
-          </Button>
-        </CardHeader>
+      {/* UPLOAD SLIKA */}
 
-        <CardContent className="space-y-4">
+      {selectedCategory && (
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="relative h-32 rounded-lg overflow-hidden border">
-              <Image
-                src="/placeholder.jpg"
-                alt="Gallery"
-                fill
-                className="object-cover"
-              />
+        <Card className="shadow-xl">
+
+          <CardHeader>
+            <CardTitle className="text-xl font-bold">
+              {selectedCategory.name}
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent className="space-y-6">
+
+            <UploadImage
+              key={selectedCategory._id}
+              multiple
+              onUpload={handleUpload}
+              showPreview={false}
+            />
+
+            {/* GALERIJA */}
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+
+              {images.map((img, index) => (
+
+                <div
+                  key={index}
+                  className="relative h-32 rounded-lg overflow-hidden border"
+                >
+
+                  <Image
+                    src={img}
+                    alt="Gallery"
+                    fill
+                    className="object-cover"
+                  />
+
+                  <div className="absolute bottom-1 right-1">
+                    <DeleteButton
+                      title="Obrisati sliku?"
+                      description="Ova slika će biti uklonjena iz galerije."
+                      onConfirm={() => handleDeleteImage(img)}
+                    />
+                  </div>
+
+                </div>
+
+              ))}
+
             </div>
 
-            <div className="relative h-32 rounded-lg overflow-hidden border">
-              <Image
-                src="/placeholder.jpg"
-                alt="Gallery"
-                fill
-                className="object-cover"
-              />
-            </div>
+          </CardContent>
 
-            <div className="relative h-32 rounded-lg overflow-hidden border">
-              <Image
-                src="/placeholder.jpg"
-                alt="Gallery"
-                fill
-                className="object-cover"
-              />
-            </div>
-          </div>
+        </Card>
 
-        </CardContent>
-      </Card>
+      )}
 
     </div>
   )

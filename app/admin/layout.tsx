@@ -39,7 +39,7 @@ export default async function AdminLayout({
       >
         <SidebarProvider defaultOpen={defaultOpen}>
           <SideBar />
-          <main className="w-full">
+          <main className="w-full h-screen">
             <NavBar />
             <div className="px-4">{children}</div>
           </main>
