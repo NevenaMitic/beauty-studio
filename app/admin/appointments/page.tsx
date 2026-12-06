@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react"
 import axios from "axios"
+import { toast } from "sonner"
 import { Appointment } from "@/types"
-import { Phone, Mail } from "lucide-react"
+import { Phone, Mail, CalendarClock } from "lucide-react"
 
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Select,
   SelectContent,
@@ -16,6 +18,7 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
+import RescheduleSheet from "@/components/admin/RescheduleSheet"
 
 // TYPE SAFE STATUS
 type Status = Appointment["status"]
@@ -24,11 +27,14 @@ export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [filter, setFilter] = useState<Status | null>(null)
   const [loading, setLoading] = useState(true)
+  const [selected, setSelected] = useState<Appointment | null>(null) // termin koji se pomera
 
   const fetchAppointments = async () => {
     try {
       const res = await axios.get("/api/appointments")
       setAppointments(res.data)
+    } catch {
+      toast.error("Greška pri učitavanju termina")
     } finally {
       setLoading(false)
     }
@@ -47,6 +53,7 @@ export default function AppointmentsPage() {
     try {
       await axios.patch("/api/appointments", { id, status })
     } catch {
+      toast.error("Status nije sačuvan")
       fetchAppointments()
     }
   }
@@ -76,6 +83,7 @@ export default function AppointmentsPage() {
   // STAT
   const pending = appointments.filter(a => a.status === "pending").length
   const approved = appointments.filter(a => a.status === "approved").length
+  const rejected = appointments.filter(a => a.status === "rejected").length
   const cancelled = appointments.filter(a => a.status === "cancelled").length
 
   const sortedAppointments = [...appointments].sort((a, b) => {
@@ -113,7 +121,7 @@ export default function AppointmentsPage() {
       <Separator />
 
       {/* STAT */}
-      <div className="grid grid-cols-3 gap-2 md:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 md:gap-4">
 
         <Card
           onClick={() => setFilter("pending")}
@@ -132,6 +140,16 @@ export default function AppointmentsPage() {
           <CardContent className="p-3 text-center">
             <p className="text-xs text-muted-foreground">Odobreno</p>
             <p className="text-xl font-bold text-green-500">{approved}</p>
+          </CardContent>
+        </Card>
+
+        <Card
+          onClick={() => setFilter("rejected")}
+          className={`cursor-pointer shadow-xl ${filter === "rejected" ? "border border-red-500" : ""}`}
+        >
+          <CardContent className="p-3 text-center">
+            <p className="text-xs text-muted-foreground">Odbijeno</p>
+            <p className="text-xl font-bold text-red-500">{rejected}</p>
           </CardContent>
         </Card>
 
@@ -196,7 +214,8 @@ export default function AppointmentsPage() {
                   </p>
                 )}
               </div>
-              <div className="flex flex-row gap-2 justify-between">
+
+              <div className="flex flex-wrap items-center gap-2">
                 <Select
                   value={a.status}
                   onValueChange={(value) =>
@@ -214,15 +233,38 @@ export default function AppointmentsPage() {
                     <SelectItem value="cancelled">Otkazano</SelectItem>
                   </SelectContent>
                 </Select>
-                <span className="text-xs text-gray-400">
+
+                {/* Pomeranje ima smisla samo za aktivne termine */}
+                {(a.status === "pending" || a.status === "approved") && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setSelected(a)}
+                  >
+                    <CalendarClock className="w-4 h-4" />
+                    Izmeni termin
+                  </Button>
+                )}
+              </div>
+
+              <span className="block text-xs text-gray-400">
                 Kreirano: {new Date(a.createdAt).toLocaleString("sr-RS")}
               </span>
-              </div>
             </CardContent>
           </Card>
         ))}
 
       </div>
+
+      <RescheduleSheet
+        appointment={selected}
+        appointments={appointments}
+        onClose={() => setSelected(null)}
+        onSaved={() => {
+          setSelected(null)
+          fetchAppointments()
+        }}
+      />
     </div>
   )
 }

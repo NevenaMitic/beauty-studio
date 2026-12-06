@@ -6,7 +6,8 @@ import { NextResponse } from "next/server"
 // Koliko zahteva sme jedna IP adresa u kom periodu
 const LIMITS = {
   booking: { requests: 10, window: "1 h" }, // zakazivanje termina
-  manage: { requests: 30, window: "10 m" }, // otvaranje/izmena/otkazivanje preko linka
+  manage: { requests: 30, window: "10 m" }, // otvaranje i otkazivanje preko linka
+  changeRequest: { requests: 3, window: "1 h" }, // zahtev za promenu termina (šalje mejl salonu)
   availability: { requests: 60, window: "1 m" }, // kalendar zauzetih termina
 } as const
 

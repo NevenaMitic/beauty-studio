@@ -4,7 +4,7 @@ const transporter = nodemailer.createTransport({
   service: "gmail",
   auth: {
     user: process.env.EMAIL_USER!,
-    pass: process.env.EMAIL_PASS!, // Gmail "App password", ne obična lozinka
+    pass: process.env.EMAIL_PASS!, 
   },
 })
 
@@ -26,6 +26,7 @@ export async function sendMailSafe(opts: {
   to: string
   subject: string
   html: string
+  replyTo?: string
 }) {
   try {
     await transporter.sendMail({

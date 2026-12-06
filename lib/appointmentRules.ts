@@ -4,7 +4,9 @@ import Service from "@/models/Service"
 import Info from "@/models/Info"
 import { parseSlot, toDate } from "@/lib/time"
 
-export const MIN_HOURS_BEFORE = 24
+// Najkasnije koliko sati pre termina klijent sme sam da ga otkaže.
+// 0 = sve do početka termina, 24 = najkasnije dan ranije.
+export const CANCEL_MIN_HOURS_BEFORE = 0
 export const ACTIVE_STATUSES = ["pending", "approved"]
 
 const SLOT_STEP = 15 // minuta, isto kao u TimePicker-u
@@ -24,7 +26,6 @@ const dayOfWeek = (date: string) => {
 
 type WorkingHours = Record<string, { start?: string; end?: string } | null>
 
-/// Proverava da li je termin unutar radnog vremena (početak i kraj, i da li je u koracima od 15 minuta)
 async function isWithinWorkingHours(
   date: string,
   time: string,
@@ -33,7 +34,7 @@ async function isWithinWorkingHours(
   const info = await Info.findOne().lean<{ workingHours?: WorkingHours }>()
   const wh = info?.workingHours?.[String(dayOfWeek(date))]
 
-  // nema podataka ili neispravno = salon ne radi
+  // nema podataka ili neispravno = salon ne radi (bezbednije je odbiti)
   if (!wh?.start || !wh?.end || !HHMM.test(wh.start) || !HHMM.test(wh.end)) {
     return false
   }

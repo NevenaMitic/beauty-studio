@@ -9,7 +9,7 @@ A modern and elegant web application for booking beauty services, designed to si
 ## ✨ Key Features
 
 * Appointment booking without user accounts
-* Private link for every booking, to view, reschedule or cancel it
+* Private link for every booking, to view or cancel it and to request a change
 * Owner approval workflow (pending, approved, rejected, cancelled)
 * Automated email notifications
 * Dynamic content management (services, categories, gallery, salon info)
@@ -43,10 +43,8 @@ After booking:
 Through the private link in the email, the client can:
 
 * check the current status
-* **reschedule** the appointment (it goes back to *pending* for the owner to confirm)
 * **cancel** the appointment
-
-Changes are possible up to 24 hours before the appointment.
+* send a **change request** to the salon, which replies by email or phone (the appointment stays unchanged until the owner changes it)
 
 ---
 
@@ -74,9 +72,9 @@ The admin panel is protected and accessible **only to the salon owner**:
 
 ### 📅 Appointment Management
 
-* calendar and list of all bookings
+* calendar and list of all bookings, filterable by status
 * accept, reject or cancel appointments
-* reschedule appointments
+* move an appointment to a new time using the availability calendar
 * clients are notified by email automatically
 
 ---
@@ -118,7 +116,7 @@ The admin panel is protected and accessible **only to the salon owner**:
    * ✅ accepts the appointment
    * ❌ rejects the appointment
 6. User receives an email notification with the updated status
-7. If the client reschedules or cancels via the private link, the owner is notified by email
+7. If the client cancels or asks for a change via the private link, the owner is notified by email
 
 ---
 
@@ -128,7 +126,8 @@ The system automatically sends emails when:
 
 * a booking request is received (with the private link)
 * an appointment is accepted, rejected or cancelled
-* a client reschedules or cancels (sent to the owner)
+* the owner moves an appointment to a new time (optional, can be turned off per change)
+* a client cancels an appointment or asks to change it (sent to the owner, with the client set as reply-to)
 
 ---
 

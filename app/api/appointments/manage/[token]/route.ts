@@ -1,17 +1,23 @@
-//klijent preko tajnog linka menja ili otkazuje termin
+// app/api/appointments/manage/[token]/route.ts  (klijent, preko tajnog linka)
 import { NextResponse } from "next/server"
 
 import Appointment from "@/models/Appointment"
 import { connectDB } from "@/lib/db"
 import { hashToken } from "@/lib/appointmentToken"
-import { MIN_HOURS_BEFORE, validateChange } from "@/lib/appointmentRules"
+import { CANCEL_MIN_HOURS_BEFORE } from "@/lib/appointmentRules"
 import { toDate } from "@/lib/time"
-import { sendMailSafe, escapeHtml, ownerEmail } from "@/lib/email/mailer"
+import {
+  sendMailSafe,
+  escapeHtml,
+  ownerEmail,
+  siteUrl,
+} from "@/lib/email/mailer"
 import { rateLimit } from "@/lib/rateLimit"
 
 type Ctx = { params: Promise<{ token: string }> }
 
-const DAY_MS = 86_400_000
+type Slot = { status: string; date: string; time: string }
+
 const notFound = () =>
   NextResponse.json(
     { error: "Link nije važeći ili je istekao" },
@@ -26,18 +32,28 @@ async function findByToken(token: string) {
   })
 }
 
-// null = klijent sme da menja/otkaže, inače poruka zašto ne sme
-function modifyError(a: { status: string; date: string; time: string }) {
-  if (!["pending", "approved"].includes(a.status)) {
-    return "Ovaj termin više nije moguće menjati."
-  }
-  const msLeft = toDate(a.date, a.time).getTime() - Date.now()
-  if (msLeft < MIN_HOURS_BEFORE * 3_600_000) {
-    return `Izmena i otkazivanje nisu mogući manje od ${MIN_HOURS_BEFORE}h pre termina. Pozovite salon.`
+const isActive = (a: Slot) => ["pending", "approved"].includes(a.status)
+const msUntilStart = (a: Slot) => toDate(a.date, a.time).getTime() - Date.now()
+
+// null = sme, inače poruka zašto ne sme
+function cancelError(a: Slot) {
+  if (!isActive(a)) return "Ovaj termin više nije moguće otkazati."
+
+  if (msUntilStart(a) < CANCEL_MIN_HOURS_BEFORE * 3_600_000) {
+    return CANCEL_MIN_HOURS_BEFORE > 0
+      ? `Otkazivanje nije moguće manje od ${CANCEL_MIN_HOURS_BEFORE}h pre termina. Pozovite salon.`
+      : "Termin je već počeo."
   }
   return null
 }
 
+function changeRequestError(a: Slot) {
+  if (!isActive(a)) return "Za ovaj termin više nije moguće tražiti promenu."
+  if (msUntilStart(a) < 0) return "Termin je već počeo."
+  return null
+}
+
+// PREGLED
 export async function GET(req: Request, { params }: Ctx) {
   const limited = await rateLimit(req, "manage")
   if (limited) return limited
@@ -59,7 +75,8 @@ export async function GET(req: Request, { params }: Ctx) {
         services: doc.services,
         totalPrice: doc.totalPrice,
         totalDuration: doc.totalDuration,
-        canModify: modifyError(doc) === null,
+        canCancel: cancelError(doc) === null,
+        canRequestChange: changeRequestError(doc) === null,
       },
       { headers: { "Cache-Control": "no-store" } }
     )
@@ -69,9 +86,10 @@ export async function GET(req: Request, { params }: Ctx) {
   }
 }
 
-// Izmena: termin se vraća na "pending" i vlasnik ga ponovo odobrava
-export async function PATCH(req: Request, { params }: Ctx) {
-  const limited = await rateLimit(req, "manage")
+// ZAHTEV ZA PROMENU TERMINA
+// Termin ostaje isti dok ga vlasnik sam ne promeni posle dogovora.
+export async function POST(req: Request, { params }: Ctx) {
+  const limited = await rateLimit(req, "changeRequest")
   if (limited) return limited
 
   try {
@@ -81,45 +99,59 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const doc = await findByToken(token)
     if (!doc) return notFound()
 
-    const blocked = modifyError(doc)
+    const blocked = changeRequestError(doc)
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
 
-    const change = await validateChange(await req.json(), doc._id)
-    if ("error" in change) {
-      return NextResponse.json({ error: change.error }, { status: change.status })
-    }
+    const body = await req.json().catch(() => ({}))
+    const note =
+      typeof body?.message === "string" ? body.message.trim().slice(0, 500) : ""
 
-    const oldWhen = `${doc.date} ${doc.time}`
+    await doc.populate("services")
+    const services = doc.services
+      .map((s: { name?: string }) => s.name)
+      .filter(Boolean)
+      .join(", ")
 
-    await Appointment.updateOne(
-      { _id: doc._id },
-      {
-        date: change.date,
-        time: change.time,
-        services: change.priced.ids,
-        totalDuration: change.priced.totalDuration,
-        totalPrice: change.priced.totalPrice,
-        status: "pending",
-        manageTokenExpiresAt: new Date(change.end.getTime() + DAY_MS),
-      }
-    )
-
-    await sendMailSafe({
+    const sent = await sendMailSafe({
       to: ownerEmail(),
-      subject: "Klijent je zatražio izmenu termina",
-      html: `<p>${escapeHtml(doc.name)} (${escapeHtml(doc.phone)}) je zatražio izmenu termina.</p>
-             <p>Staro: ${escapeHtml(oldWhen)}<br/>Novo: ${escapeHtml(change.date)} ${escapeHtml(change.time)}</p>
-             <p>Termin je ponovo na čekanju i čeka vašu potvrdu.</p>`,
+      replyTo: doc.email, // odgovor na ovaj mejl ide direktno klijentu
+      subject: `Zahtev za promenu termina: ${doc.name}`,
+      html: `
+        <p><b>${escapeHtml(doc.name)}</b> želi da promeni termin.</p>
+        <p>
+          Telefon: ${escapeHtml(doc.phone)}<br/>
+          Email: ${escapeHtml(doc.email)}
+        </p>
+        <p>
+          <b>Trenutni termin:</b> ${escapeHtml(doc.date)} u ${escapeHtml(doc.time)}<br/>
+          <b>Usluge:</b> ${escapeHtml(services)}<br/>
+          <b>Status:</b> ${escapeHtml(doc.status)}
+        </p>
+        ${
+          note
+            ? `<p><b>Poruka klijenta:</b><br/>${escapeHtml(note).replace(/\n/g, "<br/>")}</p>`
+            : ""
+        }
+        <p>Možete direktno da odgovorite na ovaj mejl, odgovor ide klijentu.
+        Termin menjate u <a href="${siteUrl()}/admin/appointments">admin panelu</a>.</p>
+      `,
     })
+
+    if (!sent) {
+      return NextResponse.json(
+        { error: "Zahtev nije poslat. Pokušajte ponovo ili pozovite salon." },
+        { status: 502 }
+      )
+    }
 
     return NextResponse.json({ ok: true })
   } catch (err) {
-    console.error("MANAGE PATCH ERROR:", err)
+    console.error("MANAGE POST ERROR:", err)
     return NextResponse.json({ error: "Greška servera" }, { status: 500 })
   }
 }
 
-// Otkazivanje: termin se NE briše, samo dobija status "cancelled"
+// OTKAZIVANJE: termin se NE briše, samo dobija status "cancelled"
 export async function DELETE(req: Request, { params }: Ctx) {
   const limited = await rateLimit(req, "manage")
   if (limited) return limited
@@ -131,7 +163,7 @@ export async function DELETE(req: Request, { params }: Ctx) {
     const doc = await findByToken(token)
     if (!doc) return notFound()
 
-    const blocked = modifyError(doc)
+    const blocked = cancelError(doc)
     if (blocked) return NextResponse.json({ error: blocked }, { status: 403 })
 
     await Appointment.updateOne(

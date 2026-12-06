@@ -7,12 +7,10 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import TimePicker from "@/components/TimePicker"
 import LoadingSkeleton from "@/components/LoadingSkeleton"
-import type { Info, Service } from "@/types"
+import type { Service } from "@/types"
 
 type Status = "pending" | "approved" | "rejected" | "cancelled"
-type BusySlot = { date: string; time: string; totalDuration?: number }
 
 type ManagedAppointment = {
   name: string
@@ -22,10 +20,9 @@ type ManagedAppointment = {
   services: Service[]
   totalPrice: number
   totalDuration: number
-  canModify: boolean
+  canCancel: boolean
+  canRequestChange: boolean
 }
-
-const AVAILABILITY_URL = "/api/appointments/availability"
 
 const STATUS_UI: Record<
   Status,
@@ -77,15 +74,12 @@ export default function ManageAppointment({ token }: { token: string }) {
     "loading"
   )
 
-  const [mode, setMode] = useState<"view" | "edit" | "confirmCancel">("view")
+  const [mode, setMode] = useState<"view" | "requestChange" | "confirmCancel">(
+    "view"
+  )
+  const [message, setMessage] = useState("")
+  const [requestSent, setRequestSent] = useState(false)
   const [working, setWorking] = useState(false)
-
-  // podaci za izmenu (učitavaju se tek kad klijent klikne "Promeni termin")
-  const [info, setInfo] = useState<Info | null>(null)
-  const [busy, setBusy] = useState<BusySlot[]>([])
-  const [pickerKey, setPickerKey] = useState(0)
-  const [date, setDate] = useState("")
-  const [time, setTime] = useState("")
 
   const load = useCallback(async () => {
     try {
@@ -104,70 +98,33 @@ export default function ManageAppointment({ token }: { token: string }) {
     load()
   }, [load])
 
-  const fetchBusy = async () => {
-    const res = await fetch(AVAILABILITY_URL)
-    if (!res.ok) throw new Error()
-    setBusy(await res.json())
-  }
-
-  const startEdit = async () => {
-    if (!appointment) return
-
-    try {
-      setWorking(true)
-
-      const infoRes = await fetch("/api/info")
-      if (!infoRes.ok) throw new Error()
-
-      setInfo(await infoRes.json())
-      await fetchBusy()
-
-      setDate(appointment.date)
-      setTime(appointment.time)
-      setMode("edit")
-    } catch {
-      toast.error("Greška pri učitavanju kalendara")
-    } finally {
-      setWorking(false)
-    }
-  }
-
-  const saveChanges = async () => {
-    if (!appointment || working) return
+  // Zahtev za promenu: ide salonu na mejl, termin se ne menja
+  const sendChangeRequest = async () => {
+    if (working) return
 
     try {
       setWorking(true)
 
       const res = await fetch(api, {
-        method: "PATCH",
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          date,
-          time,
-          services: appointment.services.map((s) => s._id),
-        }),
+        body: JSON.stringify({ message }),
       })
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
-        toast.error(data.error ?? "Greška")
-
-        if (res.status === 409) {
-          // neko je u međuvremenu zauzeo termin
-          setTime("")
-          setPickerKey((k) => k + 1)
-          await fetchBusy().catch(() => {})
-        } else if (res.status === 403) {
-          // izmena više nije dozvoljena
+        toast.error(data.error ?? "Zahtev nije poslat")
+        if (res.status === 403) {
           setMode("view")
           await load()
         }
         return
       }
 
-      toast.success("Izmena je poslata. Termin ponovo čeka potvrdu salona.")
+      toast.success("Zahtev je poslat. Salon će vas kontaktirati.")
+      setRequestSent(true)
+      setMessage("")
       setMode("view")
-      await load()
     } catch {
       toast.error("Greška")
     } finally {
@@ -242,66 +199,6 @@ export default function ManageAppointment({ token }: { token: string }) {
     )
   }
 
-  // ---------- izmena termina ----------
-
-  if (mode === "edit" && info) {
-    // klijentov sopstveni termin ne sme da blokira izbor novog vremena
-    const otherSlots = busy.filter(
-      (b) => !(b.date === appointment.date && b.time === appointment.time)
-    )
-    const unchanged = date === appointment.date && time === appointment.time
-
-    return (
-      <div className="max-w-xl mx-auto p-6 space-y-4">
-        <Card>
-          <CardContent className="p-4 space-y-4">
-            <h2 className="font-semibold text-lg">Promeni termin</h2>
-
-            <TimePicker
-              key={pickerKey}
-              selectedServices={appointment.services}
-              info={info}
-              appointments={otherSlots}
-              onSelect={(d, t) => {
-                setDate(d)
-                setTime(t)
-              }}
-            />
-
-            <p className="text-sm">
-              {date && time
-                ? `Izabrano: ${date} u ${time}`
-                : "Niste izabrali termin"}
-            </p>
-
-            <p className="text-xs text-muted-foreground">
-              Posle izmene termin ponovo čeka potvrdu salona.
-            </p>
-          </CardContent>
-        </Card>
-
-        <div className="flex flex-col gap-3">
-          <Button
-            onClick={saveChanges}
-            disabled={working || !date || !time || unchanged}
-            className="w-full text-black dark:text-white"
-          >
-            {working ? "Čuvanje..." : "Sačuvaj izmene"}
-          </Button>
-
-          <Button
-            variant="outline"
-            className="w-full"
-            disabled={working}
-            onClick={() => setMode("view")}
-          >
-            Nazad
-          </Button>
-        </div>
-      </div>
-    )
-  }
-
   // ---------- pregled termina ----------
 
   const ui = STATUS_UI[appointment.status]
@@ -349,7 +246,8 @@ export default function ManageAppointment({ token }: { token: string }) {
           </CardContent>
         </Card>
 
-        {mode === "confirmCancel" ? (
+        {/* POTVRDA OTKAZIVANJA */}
+        {mode === "confirmCancel" && (
           <div className="space-y-3">
             <p className="text-sm text-center">
               Da li ste sigurni da želite da otkažete termin?
@@ -371,34 +269,89 @@ export default function ManageAppointment({ token }: { token: string }) {
               Ne, zadrži termin
             </Button>
           </div>
-        ) : appointment.canModify ? (
-          <div className="flex flex-col gap-3">
-            <Button
-              variant="outline"
-              className="w-full"
-              disabled={working}
-              onClick={startEdit}
-            >
-              {working ? "Učitavanje..." : "Promeni termin"}
-            </Button>
-            <Button
-              variant="destructive"
-              className="w-full"
-              onClick={() => setMode("confirmCancel")}
-            >
-              Otkaži termin
-            </Button>
-          </div>
-        ) : isActive ? (
-          <p className="text-sm text-center text-muted-foreground">
-            Izmena i otkazivanje više nisu mogući putem sajta. Za pomoć nas
-            kontaktirajte.
-          </p>
-        ) : (
-          <Button asChild className="w-full text-black dark:text-white">
-            <Link href="/services">Zakaži novi termin</Link>
-          </Button>
         )}
+
+        {/* ZAHTEV ZA PROMENU */}
+        {mode === "requestChange" && (
+          <Card>
+            <CardContent className="space-y-3">
+              <h3 className="font-medium">Zahtev za promenu termina</h3>
+              <p className="text-sm text-muted-foreground">
+                Termin se menja uz dogovor sa salonom. Javićemo vam se na email
+                ili telefon. Do tada vaš termin ostaje isti.
+              </p>
+
+              <textarea
+                aria-label="Poruka salonu"
+                placeholder="Koji termin vam odgovara? (nije obavezno)"
+                rows={4}
+                maxLength={500}
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                className="w-full p-3 rounded-lg bg-black/5 dark:bg-white/10 border border-black/10 dark:border-white/10 focus:outline-none focus:border-black/30 dark:focus:border-white/30 text-sm"
+              />
+
+              <Button
+                className="w-full text-black dark:text-white"
+                disabled={working}
+                onClick={sendChangeRequest}
+              >
+                {working ? "Slanje..." : "Pošalji zahtev"}
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={working}
+                onClick={() => setMode("view")}
+              >
+                Nazad
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* GLAVNE AKCIJE */}
+        {mode === "view" &&
+          (isActive ? (
+            <div className="flex flex-col gap-3">
+              {requestSent ? (
+                <p className="text-sm text-center text-green-700 dark:text-green-300">
+                  Zahtev za promenu je poslat. Salon će vas uskoro kontaktirati,
+                  a termin ostaje isti dok se ne dogovorite.
+                </p>
+              ) : (
+                appointment.canRequestChange && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => setMode("requestChange")}
+                  >
+                    Želim da zamenim termin
+                  </Button>
+                )
+              )}
+
+              {appointment.canCancel && (
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={() => setMode("confirmCancel")}
+                >
+                  Otkaži termin
+                </Button>
+              )}
+
+              {!appointment.canCancel && !appointment.canRequestChange && (
+                <p className="text-sm text-center text-muted-foreground">
+                  Za izmene i otkazivanje nas kontaktirajte.
+                </p>
+              )}
+            </div>
+          ) : (
+            <Button asChild className="w-full text-black dark:text-white">
+              <Link href="/services">Zakaži novi termin</Link>
+            </Button>
+          ))}
       </div>
     </div>
   )
