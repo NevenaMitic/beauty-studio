@@ -1,50 +1,37 @@
-import { NextResponse } from "next/server";
-import { connectDB } from "@/lib/db";
-import Appointment from "@/models/Appointment";
-import Service from "@/models/Service";
+// app/api/dashboard/route.ts  (samo admin)
+import { NextResponse } from "next/server"
+import { connectDB } from "@/lib/db"
+import Appointment from "@/models/Appointment"
+import Service from "@/models/Service"
+import { requireAdmin, forbidden } from "@/lib/Auth"
 
 export async function GET() {
+  // Ovde ima imena, telefona i mejlova klijenata, pa ovo sme samo admin
+  if (!(await requireAdmin())) return forbidden()
+
   try {
-    await connectDB();
+    await connectDB()
 
-    if (!Service) {
-      throw new Error("Service model nije učitan");
-    }
-
-    //  STATUS STATISTIKA
+    // STATUS STATISTIKA
     const statusStats = await Appointment.aggregate([
-      {
-        $group: {
-          _id: "$status",
-          count: { $sum: 1 },
-        },
-      },
-    ]);
+      { $group: { _id: "$status", count: { $sum: 1 } } },
+    ])
 
     // NAJPOPULARNIJE USLUGE
     const popularServices = await Appointment.aggregate([
       { $unwind: "$services" },
-      {
-        $group: {
-          _id: "$services",
-          count: { $sum: 1 },
-        },
-      },
+      { $group: { _id: "$services", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 5 },
-
       {
         $lookup: {
-          from: "services", // mora biti ime kolekcije u bazi (lowercase plural)
+          from: "services", // ime kolekcije u bazi
           localField: "_id",
           foreignField: "_id",
           as: "service",
         },
       },
-
       { $unwind: "$service" },
-
-      // vrati samo šta treba (čisti podatke)
       {
         $project: {
           _id: 1,
@@ -53,57 +40,39 @@ export async function GET() {
           "service.image": 1,
         },
       },
-    ]);
+    ])
 
-    //  POSLEDNJI TERMINI
+    // POSLEDNJI TERMINI
     const latestAppointments = await Appointment.find()
       .sort({ createdAt: -1 })
       .limit(5)
-      .populate({
-        path: "services",
-        model: Service, 
-      })
-      .lean();
+      .populate({ path: "services", model: Service })
+      .lean()
 
-      //Termini po danima - BARCHART
+    // TERMINI PO DANIMA (BARCHART)
     const appointmentsByDay = await Appointment.aggregate([
-  {
-    $group: {
-      _id: { $dayOfWeek: "$createdAt" }, // 1 = Nedelja
-      count: { $sum: 1 },
-    },
-  },
-  { $sort: { _id: 1 } },
-]);
+      { $group: { _id: { $dayOfWeek: "$createdAt" }, count: { $sum: 1 } } }, // 1 = Nedelja
+      { $sort: { _id: 1 } },
+    ])
 
-// Prihod - LINECHART
-const revenueByMonth = await Appointment.aggregate([
-  {
-    $group: {
-      _id: { $month: "$createdAt" },
-      revenue: { $sum: "$totalPrice" }, 
-    },
-  },
-  { $sort: { _id: 1 } },
-]);
-
+    // PRIHOD (LINECHART): računaju se samo odobreni termini
+    const revenueByMonth = await Appointment.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: { $month: "$createdAt" }, revenue: { $sum: "$totalPrice" } } },
+      { $sort: { _id: 1 } },
+    ])
 
     return NextResponse.json({
       statusStats,
       popularServices,
       latestAppointments,
       appointmentsByDay,
-      revenueByMonth
-    });
+      revenueByMonth,
+    })
   } catch (error) {
-    console.error("DASHBOARD API ERROR:", error);
+    console.error("DASHBOARD API ERROR:", error)
 
-    return NextResponse.json(
-      {
-        error: "Greška na serveru",
-        details: error instanceof Error ? error.message : "Nepoznata greška",
-      },
-      { status: 500 }
-    );
+    // detalji greške ostaju u logu, ne šalju se u browser
+    return NextResponse.json({ error: "Greška na serveru" }, { status: 500 })
   }
 }

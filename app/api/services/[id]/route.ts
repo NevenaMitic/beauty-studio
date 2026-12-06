@@ -1,48 +1,64 @@
+// app/api/services/[id]/route.ts  (samo admin)
 import { NextResponse } from "next/server"
+import mongoose from "mongoose"
 import Service from "@/models/Service"
 import { ServiceSchema } from "@/lib/validations/service"
 import { connectDB } from "@/lib/db"
+import { forbidden, requireAdmin } from "@/lib/Auth"
 
-export async function PUT(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
 
-  const { id } = await context.params
+type Ctx = { params: Promise<{ id: string }> }
 
-  await connectDB()
+const badId = () =>
+  NextResponse.json({ error: { message: "Neispravan ID" } }, { status: 400 })
 
-  const body = await req.json()
+const notFound = () =>
+  NextResponse.json({ error: { message: "Usluga ne postoji" } }, { status: 404 })
 
-  const parsed = ServiceSchema.safeParse(body)
-
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error },
-      { status: 400 }
-    )
-  }
-
-  const updated = await Service.findByIdAndUpdate(
-    id,
-    parsed.data,
-    { returnDocument: "after" }
+const serverError = () =>
+  NextResponse.json(
+    { error: { message: "Greška na serveru" } },
+    { status: 500 }
   )
 
-  return NextResponse.json(updated)
-}
-
-export async function DELETE(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PUT(req: Request, context: Ctx) {
+  if (!(await requireAdmin())) return forbidden()
 
   const { id } = await context.params
+  if (!mongoose.isValidObjectId(id)) return badId()
 
-  await connectDB()
+  try {
+    await connectDB()
 
-  await Service.findByIdAndDelete(id)
+    const parsed = ServiceSchema.safeParse(await req.json())
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 })
+    }
 
-  return NextResponse.json({ success: true })
+    const updated = await Service.findByIdAndUpdate(id, parsed.data, {
+      returnDocument: "after",
+    })
+
+    return updated ? NextResponse.json(updated) : notFound()
+  } catch (error) {
+    console.error("PUT service error:", error)
+    return serverError()
+  }
 }
 
+export async function DELETE(_req: Request, context: Ctx) {
+  if (!(await requireAdmin())) return forbidden()
+
+  const { id } = await context.params
+  if (!mongoose.isValidObjectId(id)) return badId()
+
+  try {
+    await connectDB()
+
+    const deleted = await Service.findByIdAndDelete(id)
+    return deleted ? NextResponse.json({ success: true }) : notFound()
+  } catch (error) {
+    console.error("DELETE service error:", error)
+    return serverError()
+  }
+}

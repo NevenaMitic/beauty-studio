@@ -1,12 +1,24 @@
-import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
+import { NextResponse } from "next/server"
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server"
 
-const isProtectedRoute = createRouteMatcher([
-  "/admin(.*)"
-]);
+const isProtectedRoute = createRouteMatcher(["/admin(.*)"])
+
+const adminIds = (process.env.ADMIN_USER_IDS ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean)
 
 export default clerkMiddleware(async (auth, req) => {
-  if (isProtectedRoute(req)) await auth.protect();
-});
+  if (!isProtectedRoute(req)) return
+
+  await auth.protect() // nije ulogovan: ide na prijavu
+
+  const { userId } = await auth()
+  if (!userId || !adminIds.includes(userId)) {
+    // ulogovan, ali nije admin
+    return NextResponse.redirect(new URL("/unauthorized", req.url))
+  }
+})
 
 export const config = {
   matcher: [

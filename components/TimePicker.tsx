@@ -1,14 +1,70 @@
 "use client"
 
 import { useState } from "react"
-import { Service, Appointment, Info } from "@/types"
+import type { Service, Info } from "@/types"
+
+// Radi i sa punim terminima (admin) i sa javnim /availability podacima (klijent)
+type BusySlot = {
+  _id?: string
+  date: string
+  time: string
+  totalDuration?: number
+  services?: (Service | string)[]
+}
 
 type Props = {
   onSelect: (date: string, time: string) => void
   selectedServices: Service[]
-  appointments?: Appointment[]
+  appointments?: BusySlot[]
   info: Info
   excludeId?: string
+}
+
+const MAX_WEEKS = 12
+const SLOT_STEP = 15 // minuta
+const TZ = "Europe/Belgrade"
+
+const pad = (n: number) => String(n).padStart(2, "0")
+
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(":").map(Number)
+  return h * 60 + m
+}
+
+const toHHMM = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`
+
+// Današnji datum i vreme u Beogradu, bez obzira na vremensku zonu browsera
+function nowInBelgrade() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: TZ,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date())
+
+  const get = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value)
+
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    minutes: get("hour") * 60 + get("minute"),
+  }
+}
+
+const durationOf = (a: BusySlot) => {
+  if (a.totalDuration) return a.totalDuration
+  if (a.services?.length) {
+    return a.services.reduce(
+      (sum, s) => sum + (typeof s === "object" ? s.duration : 30),
+      0
+    )
+  }
+  return 30
 }
 
 export default function TimePicker({
@@ -16,180 +72,157 @@ export default function TimePicker({
   selectedServices,
   appointments = [],
   info,
-  excludeId
+  excludeId,
 }: Props) {
+  const now = nowInBelgrade()
+  const todayStr = `${now.year}-${pad(now.month)}-${pad(now.day)}`
 
-  const [selectedDay, setSelectedDay] = useState<number>(0)
-  const [selectedTime, setSelectedTime] = useState<string>("")
-  const [weekOffset, setWeekOffset] = useState<number>(0)
+  // Nedelja počinje ponedeljkom: 0 = ponedeljak ... 6 = nedelja
+  const todayIdx =
+    (new Date(Date.UTC(now.year, now.month - 1, now.day)).getUTCDay() + 6) % 7
 
-  const today = new Date()
-  const MAX_WEEKS = 12
+  const [selectedDay, setSelectedDay] = useState(todayIdx)
+  const [selectedTime, setSelectedTime] = useState("")
+  const [weekOffset, setWeekOffset] = useState(0)
 
-  //  ukupno trajanje izabranih usluga
-  const totalDuration = selectedServices.reduce(
-    (sum, s) => sum + s.duration,
-    0
-  )
+  const totalDuration = selectedServices.reduce((sum, s) => sum + s.duration, 0)
 
-  // baza
-  const baseDate = new Date()
-  baseDate.setDate(today.getDate() + weekOffset * 7)
-
-  const days = Array.from({ length: 7 }).map((_, i) => {
-    const d = new Date(baseDate)
-    d.setDate(baseDate.getDate() + i)
-
+  // Svi datumi se računaju u UTC-u, pa ne zavise od zone u kojoj je browser
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(
+      Date.UTC(now.year, now.month - 1, now.day - todayIdx + weekOffset * 7 + i)
+    )
     return {
       label: d
-        .toLocaleDateString("sr-Latn-RS", { weekday: "short" })
+        .toLocaleDateString("sr-Latn-RS", { weekday: "short", timeZone: "UTC" })
         .toUpperCase(),
-      date: d.getDate(),
-      fullDate: d.toISOString().split("T")[0],
-      dayIndex: d.getDay(),
+      date: d.getUTCDate(),
+      fullDate: `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
+      dayIndex: d.getUTCDay(),
     }
   })
 
-  // GENERATE SLOTS
-  const generateSlots = (date: string, dayIndex: number) => {
+  const generateSlots = (dayIndex: number) => {
     const wh = info.workingHours[dayIndex]
-
     if (!wh) return []
 
     const slots: string[] = []
-
-    const [startH, startM] = wh.start.split(":").map(Number)
-    const [endH, endM] = wh.end.split(":").map(Number)
-
-    let current = new Date(date)
-    current.setHours(startH, startM, 0, 0)
-
-    const end = new Date(date)
-    end.setHours(endH, endM, 0, 0)
-
-    while (current < end) {
-      slots.push(current.toTimeString().slice(0, 5))
-      current = new Date(current.getTime() + 15 * 60000)
+    const end = toMinutes(wh.end)
+    for (let m = toMinutes(wh.start); m < end; m += SLOT_STEP) {
+      slots.push(toHHMM(m))
     }
-
     return slots
   }
 
-  // CHECK AVAILABILITY
   const isSlotAvailable = (date: string, time: string, dayIndex: number) => {
-    const start = new Date(`${date}T${time}`)
-    const end = new Date(start.getTime() + totalDuration * 60000)
-
     const wh = info.workingHours[dayIndex]
     if (!wh) return false
 
-    const [endH, endM] = wh.end.split(":").map(Number)
-    const workEnd = new Date(date)
-    workEnd.setHours(endH, endM, 0, 0)
+    const start = toMinutes(time)
+    const end = start + totalDuration
 
-    //  izlazi iz radnog vremena
-    if (end > workEnd) return false
+    // izlazi iz radnog vremena
+    if (end > toMinutes(wh.end)) return false
 
-    //  prošlost
-    if (start < new Date()) return false
+    // prošlost
+    if (date < todayStr) return false
+    if (date === todayStr && start <= now.minutes) return false
 
-    //  overlap sa postojećim terminima
+    // preklapanje sa postojećim terminima
     return !appointments.some((a) => {
-       if (excludeId && a._id === excludeId) return false
+      if (excludeId && a._id === excludeId) return false
+      if (a.date !== date) return false
 
-      const aStart = new Date(`${a.date}T${a.time}`)
-
-      const aDuration = a.services.reduce((sum, s) => {
-        if (typeof s === "object") {
-          return sum + s.duration
-        }
-        // fallback ako nije populate-ovan
-        return sum + 30
-      }, 0)
-
-      const aEnd = new Date(aStart.getTime() + aDuration * 60000)
-
+      const aStart = toMinutes(a.time)
+      const aEnd = aStart + durationOf(a)
       return start < aEnd && end > aStart
     })
   }
 
   const selected = days[selectedDay]
-  const slots = generateSlots(selected.fullDate, selected.dayIndex)
+  const slots = generateSlots(selected.dayIndex)
 
-  // WEEK NAV
-  const handlePrevWeek = () => {
-    setWeekOffset((prev) => Math.max(prev - 1, 0))
-    setSelectedDay(0)
+  // Kad se promeni dan ili nedelja, izbor se poništava i u formi
+  const clearSelection = () => {
     setSelectedTime("")
+    onSelect("", "")
   }
 
-  const handleNextWeek = () => {
-    setWeekOffset((prev) => Math.min(prev + 1, MAX_WEEKS))
-    setSelectedDay(0)
-    setSelectedTime("")
+  // Tekuća nedelja počinje od današnjeg dana, ostale od ponedeljka
+  const goToWeek = (offset: number) => {
+    const next = Math.min(Math.max(offset, 0), MAX_WEEKS)
+    setWeekOffset(next)
+    setSelectedDay(next === 0 ? todayIdx : 0)
+    clearSelection()
   }
+
+  const handlePrevWeek = () => goToWeek(weekOffset - 1)
+  const handleNextWeek = () => goToWeek(weekOffset + 1)
 
   return (
     <div className="space-y-4">
-
       {/* HEADER */}
       <div className="bg-muted rounded-xl p-4">
-
         <div className="flex justify-between mb-3">
-          <button onClick={handlePrevWeek} disabled={weekOffset === 0}>
+          <button
+            type="button"
+            aria-label="Prethodna nedelja"
+            onClick={handlePrevWeek}
+            disabled={weekOffset === 0}
+          >
             {"<"}
           </button>
 
           <p className="font-medium capitalize">
-            {baseDate.toLocaleDateString("sr-Latn-RS", {
-              month: "long",
-              year: "numeric",
-            })}
+            {new Date(`${selected.fullDate}T12:00:00Z`).toLocaleDateString(
+              "sr-Latn-RS",
+              { month: "long", year: "numeric", timeZone: "UTC" }
+            )}
           </p>
 
-          <button onClick={handleNextWeek} disabled={weekOffset >= MAX_WEEKS}>
+          <button
+            type="button"
+            aria-label="Sledeća nedelja"
+            onClick={handleNextWeek}
+            disabled={weekOffset >= MAX_WEEKS}
+          >
             {">"}
           </button>
         </div>
 
         {/* DANI */}
         <div className="flex justify-between">
-          {days.map((d, i) => {
-            const isActive = selectedDay === i
+          {days.map((d, i) => (
+            <button
+              key={d.fullDate}
+              type="button"
+              aria-pressed={selectedDay === i}
+              disabled={d.fullDate < todayStr}
+              onClick={() => {
+                setSelectedDay(i)
+                clearSelection()
+              }}
+              className={`flex flex-col items-center gap-1 ${
+                d.fullDate < todayStr ? "opacity-40 cursor-not-allowed" : ""
+              }`}
+            >
+              <span className="text-xs text-muted-foreground">{d.label}</span>
 
-            return (
-              <button
-                key={i}
-                onClick={() => {
-                  setSelectedDay(i)
-                  setSelectedTime("")
-                }}
-                className="flex flex-col items-center gap-1"
+              <div
+                className={`w-8 h-8 flex items-center justify-center rounded-full
+                ${selectedDay === i ? "bg-primary-foreground text-white" : ""}`}
               >
-                <span className="text-xs text-muted-foreground">
-                  {d.label}
-                </span>
-
-                <div
-                  className={`w-8 h-8 flex items-center justify-center rounded-full
-                  ${isActive ? "bg-primary-foreground text-white" : ""}`}
-                >
-                  {d.date}
-                </div>
-              </button>
-            )
-          })}
+                {d.date}
+              </div>
+            </button>
+          ))}
         </div>
-
       </div>
 
       {/* SLOTOVI */}
       <div className="flex flex-wrap gap-2">
-
         {slots.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Neradan dan
-          </p>
+          <p className="text-sm text-muted-foreground">Neradan dan</p>
         )}
 
         {slots.map((time) => {
@@ -198,16 +231,14 @@ export default function TimePicker({
             time,
             selected.dayIndex
           )
-
           const isSelected = selectedTime === time
 
           return (
             <button
               key={time}
+              type="button"
               disabled={!available}
               onClick={() => {
-                if (!available) return
-
                 setSelectedTime(time)
                 onSelect(selected.fullDate, time)
               }}
@@ -221,9 +252,7 @@ export default function TimePicker({
             </button>
           )
         })}
-
       </div>
-
     </div>
   )
 }

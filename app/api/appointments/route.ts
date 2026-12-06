@@ -1,107 +1,97 @@
+// app/api/appointments/route.ts
 import { NextResponse } from "next/server"
-import nodemailer from "nodemailer"
+import mongoose from "mongoose"
 
 import Appointment from "@/models/Appointment"
-import Service from "@/models/Service"
 import { connectDB } from "@/lib/db"
+import { requireAdmin, forbidden } from "@/lib/Auth"
+import { createManageToken } from "@/lib/appointmentToken"
+import { validateChange, hasConflict } from "@/lib/appointmentRules"
 import { appointmentEmailTemplate } from "@/lib/email/appointmentStatusEmail"
+import { sendMailSafe, escapeHtml, siteUrl } from "@/lib/email/mailer"
+import { rateLimit } from "@/lib/rateLimit"
 
-//  TYPE SAFE STATUS
-type Status = "pending" | "approved" | "rejected" | "cancelled"
+const STATUSES = ["pending", "approved", "rejected", "cancelled"] as const
+type Status = (typeof STATUSES)[number]
 
-//  MAIL
-const transporter = nodemailer.createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.EMAIL_USER!,
-    pass: process.env.EMAIL_PASS!,
-  },
-})
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const PHONE_RE = /^[+()\d\s-]{6,20}$/
+const DAY_MS = 86_400_000
 
-//  CREATE
+// CREATE (javno, ali strogo validirano)
 export async function POST(req: Request) {
+  const limited = await rateLimit(req, "booking")
+  if (limited) return limited
+
   try {
     await connectDB()
 
-    const body = await req.json()
-    const { name, phone, email, date, time, services } = body
+    const body = (await req.json()) as Record<string, unknown>
+    const name = String(body.name ?? "").trim()
+    const phone = String(body.phone ?? "").trim()
+    const email = String(body.email ?? "").trim().toLowerCase()
 
-    if (!name || !phone || !date || !time || !services?.length) {
-      return NextResponse.json(
-        { error: "Nedostaju podaci" },
-        { status: 400 }
-      )
+    if (name.length < 2 || name.length > 80 || !PHONE_RE.test(phone) || !EMAIL_RE.test(email)) {
+      return NextResponse.json({ error: "Neispravni podaci" }, { status: 400 })
     }
 
-    const servicesFromDB = await Service.find({
-      _id: { $in: services },
-    })
-
-
-  const totalPrice = servicesFromDB.reduce((sum, s) => {
-  const finalPrice =
-    s.discount && s.discount > 0
-      ? s.price * (1 - s.discount / 100)
-      : s.price
-
-  return sum + finalPrice
-}, 0)
-
-    const totalDuration = servicesFromDB.reduce(
-      (sum, s) => sum + (s.duration || 0),
-      0
-    )
-
-    //  FIX
-    const start = new Date(`${date}T${time}`)
-    const end = new Date(start.getTime() + totalDuration * 60000)
-
-    const existing = await Appointment.find({ date })
-
-    const hasConflict = existing.some((a) => {
-      const aStart = new Date(`${a.date}T${a.time}`)
-      const aEnd = new Date(
-        aStart.getTime() + ((a.totalDuration || 30) * 60000)
-      )
-
-      return start < aEnd && end > aStart
-    })
-
-    if (hasConflict) {
-      return NextResponse.json(
-        { error: "Termin zauzet" },
-        { status: 400 }
-      )
+    const change = await validateChange(body)
+    if ("error" in change) {
+      return NextResponse.json({ error: change.error }, { status: change.status })
     }
+
+    const { token, hash } = createManageToken()
 
     const appointment = await Appointment.create({
       name,
       phone,
       email,
-      date,
-      time,
-      services,
-      totalDuration,
-      totalPrice,
+      date: change.date,
+      time: change.time,
+      services: change.priced.ids,
+      totalDuration: change.priced.totalDuration,
+      totalPrice: change.priced.totalPrice,
       status: "pending",
+      manageTokenHash: hash,
+      manageTokenExpiresAt: new Date(change.end.getTime() + DAY_MS),
     })
 
-    return NextResponse.json(appointment)
+    // Ponovna provera: ako je neko u istom trenutku zauzeo slot pre nas, odustajemo
+    if (
+      await hasConflict(change.date, change.start, change.end, {
+        beforeId: appointment._id,
+      })
+    ) {
+      await Appointment.deleteOne({ _id: appointment._id })
+      return NextResponse.json({ error: "Termin zauzet" }, { status: 409 })
+    }
+
+    const manageUrl = `${siteUrl()}/booking/manage/${token}`
+    await sendMailSafe({
+      to: email,
+      subject: "Zahtev za termin je primljen",
+      html: `
+        <p>Zdravo ${escapeHtml(name)},</p>
+        <p>Vaš zahtev za termin ${escapeHtml(change.date)} u ${escapeHtml(change.time)} je primljen i čeka potvrdu.</p>
+        <p>Termin možete pogledati, izmeniti ili otkazati ovde (čuvajte link, nemojte ga deliti):</p>
+        <p><a href="${manageUrl}">${manageUrl}</a></p>
+      `,
+    })
+
+    // Token se vraća samo ovde, nikad više
+    return NextResponse.json({ token }, { status: 201 })
   } catch (error) {
     console.error("POST ERROR:", error)
-
-    return NextResponse.json(
-      { error: "Greška servera" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Greška servera" }, { status: 500 })
   }
 }
 
-// GET ALL
+// GET ALL (samo admin)
 export async function GET() {
+  if (!(await requireAdmin())) return forbidden()
+
   try {
     await connectDB()
-
     const appointments = await Appointment.find()
       .populate("services")
       .sort({ date: 1, time: 1 })
@@ -109,55 +99,36 @@ export async function GET() {
     return NextResponse.json(appointments)
   } catch (error) {
     console.error("GET ERROR:", error)
-
-    return NextResponse.json(
-      { error: "Greška servera" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Greška servera" }, { status: 500 })
   }
 }
 
-// UPDATE STATUS
+// UPDATE STATUS (samo admin)
 export async function PATCH(req: Request) {
+  if (!(await requireAdmin())) return forbidden()
+
   try {
     await connectDB()
 
-    const body = await req.json()
-    const { id, status }: { id: string; status: Status } = body
+    const { id, status } = (await req.json()) as { id: string; status: Status }
 
-    const validStatuses: Status[] = [
-      "pending",
-      "approved",
-      "rejected",
-      "cancelled",
-    ]
-
-    if (!validStatuses.includes(status)) {
-      return NextResponse.json(
-        { error: "Nevažeći status" },
-        { status: 400 }
-      )
+    if (!mongoose.isValidObjectId(id) || !STATUSES.includes(status)) {
+      return NextResponse.json({ error: "Neispravan zahtev" }, { status: 400 })
     }
 
     const existing = await Appointment.findById(id)
-
     if (!existing) {
-      return NextResponse.json(
-        { error: "Termin ne postoji" },
-        { status: 404 }
-      )
+      return NextResponse.json({ error: "Termin ne postoji" }, { status: 404 })
     }
 
     const updated = await Appointment.findByIdAndUpdate(
       id,
-      { status },
+      { status, ...(status === "cancelled" ? { cancelledBy: "admin" } : {}) },
       { new: true }
     )
 
-    // EMAIL
     if (updated?.email && existing.status !== status) {
-      await transporter.sendMail({
-        from: `"LEYLUNA Beauty Studio" <${process.env.EMAIL_USER}>`,
+      await sendMailSafe({
         to: updated.email,
         subject: "Status vašeg termina",
         html: appointmentEmailTemplate({
@@ -172,10 +143,6 @@ export async function PATCH(req: Request) {
     return NextResponse.json(updated)
   } catch (error) {
     console.error("PATCH ERROR:", error)
-
-    return NextResponse.json(
-      { error: "Greška servera" },
-      { status: 500 }
-    )
+    return NextResponse.json({ error: "Greška servera" }, { status: 500 })
   }
 }

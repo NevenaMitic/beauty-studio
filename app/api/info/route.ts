@@ -1,6 +1,9 @@
+// app/api/info/route.ts
 import { connectDB } from "@/lib/db"
 import Info from "@/models/Info"
+import { requireAdmin, forbidden } from "@/lib/Auth"
 
+// CITANJE (javno: radno vreme, telefon, adresa se prikazuju na sajtu)
 export async function GET() {
   try {
     await connectDB()
@@ -15,16 +18,25 @@ export async function GET() {
   }
 }
 
+// KREIRANJE (samo admin, i samo ako već ne postoji)
 export async function POST(req: Request) {
+  if (!(await requireAdmin())) return forbidden()
+
   try {
     await connectDB()
     const body = await req.json()
 
-    // body.workingHours mora biti objekat
     if (!body.workingHours || typeof body.workingHours !== "object") {
       return Response.json(
         { message: "Radno vreme mora biti objekat sa danima" },
         { status: 400 }
+      )
+    }
+
+    if (await Info.exists({})) {
+      return Response.json(
+        { message: "Informacije već postoje, koristite izmenu" },
+        { status: 409 }
       )
     }
 
@@ -39,7 +51,10 @@ export async function POST(req: Request) {
   }
 }
 
+// IZMENA (samo admin)
 export async function PUT(req: Request) {
+  if (!(await requireAdmin())) return forbidden()
+
   try {
     await connectDB()
     const body = await req.json()
@@ -51,11 +66,10 @@ export async function PUT(req: Request) {
       )
     }
 
-    const info = await Info.findOneAndUpdate(
-      {},
-      body,
-      { new: true, upsert: true }
-    )
+    const info = await Info.findOneAndUpdate({}, body, {
+      new: true,
+      upsert: true,
+    })
     return Response.json(info)
   } catch (error) {
     console.error("PUT INFO error:", error)

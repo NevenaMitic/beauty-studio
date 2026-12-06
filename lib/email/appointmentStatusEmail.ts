@@ -1,3 +1,5 @@
+import { escapeHtml } from "@/lib/email/mailer"
+
 export const getStatusConfig = (status: string) => {
   switch (status) {
     case "approved":
@@ -64,7 +66,7 @@ export const appointmentEmailTemplate = ({
         <td style="padding:30px;">
           
           <h2 style="margin:0 0 10px 0;color:#111;">
-            Zdravo ${name},
+            Zdravo ${escapeHtml(name)},
           </h2>
 
           <p style="margin:0 0 20px 0;color:#555;font-size:14px;line-height:1.6;">
