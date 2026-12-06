@@ -1,4 +1,3 @@
-// app/api/appointments/route.ts
 import { NextResponse } from "next/server"
 import mongoose from "mongoose"
 
@@ -18,7 +17,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_RE = /^[+()\d\s-]{6,20}$/
 const DAY_MS = 86_400_000
 
-// CREATE (javno, ali strogo validirano)
+// CREATE
 export async function POST(req: Request) {
   const limited = await rateLimit(req, "booking")
   if (limited) return limited

@@ -157,10 +157,7 @@ export default function CalendarPage() {
                       +{dayAppointments.length - 1} više
                     </div>
                   )}
-
-
                 </div>
-
               </CardContent>
             </Card>
           )
@@ -230,11 +227,9 @@ export default function CalendarPage() {
                 </CardContent>
               </Card>
             ))}
-
           </div>
         </SheetContent>
       </Sheet>
-
     </div>
   )
 }

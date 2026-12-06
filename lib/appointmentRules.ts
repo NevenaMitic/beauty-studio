@@ -24,7 +24,7 @@ const dayOfWeek = (date: string) => {
 
 type WorkingHours = Record<string, { start?: string; end?: string } | null>
 
-// Da li termin spada u radno vreme iz Info zapisa
+/// Proverava da li je termin unutar radnog vremena (početak i kraj, i da li je u koracima od 15 minuta)
 async function isWithinWorkingHours(
   date: string,
   time: string,
@@ -33,7 +33,7 @@ async function isWithinWorkingHours(
   const info = await Info.findOne().lean<{ workingHours?: WorkingHours }>()
   const wh = info?.workingHours?.[String(dayOfWeek(date))]
 
-  // nema podataka ili neispravno = salon ne radi (bezbednije je odbiti)
+  // nema podataka ili neispravno = salon ne radi
   if (!wh?.start || !wh?.end || !HHMM.test(wh.start) || !HHMM.test(wh.end)) {
     return false
   }
@@ -49,7 +49,6 @@ async function isWithinWorkingHours(
   )
 }
 
-// Cena i trajanje se UVEK računaju na serveru, iz baze
 export async function priceServices(raw: unknown) {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10) return null
 
@@ -101,7 +100,7 @@ export async function hasConflict(
 }
 
 // Zajednička validacija termina (datum, vreme, usluge, preklapanje)
-// asAdmin: vlasnica sme izuzetke (van radnog vremena, daleko u budućnosti)
+// asAdmin: vlasnik sme izuzetke (van radnog vremena, daleko u budućnosti)
 export async function validateChange(
   body: unknown,
   excludeId?: unknown,

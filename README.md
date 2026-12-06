@@ -1,16 +1,20 @@
 # 💄 Beauty Studio
 
-A modern and elegant web application for booking beauty services, designed to simplify communication between clients and salon owners. The system enables quick appointment scheduling without requiring user registration, while providing full administrative control over content and reservations.
+A modern and elegant web application for booking beauty services, designed to simplify communication between clients and salon owners. Clients can book an appointment in under a minute **without creating an account**, while the owner keeps full control over reservations and website content from a protected admin panel.
+
+🔗 **Live demo:** [leyluna-beauty.vercel.app](https://leyluna-beauty.vercel.app)
 
 ---
 
 ## ✨ Key Features
 
 * Appointment booking without user accounts
-* Full control for the salon owner
-* Dynamic content management
+* Private link for every booking, to view, reschedule or cancel it
+* Owner approval workflow (pending, approved, rejected, cancelled)
 * Automated email notifications
-* Clean, modern, and responsive design
+* Dynamic content management (services, categories, gallery, salon info)
+* Admin dashboard with statistics, calendar and to-do list
+* Light and dark theme, clean and responsive design
 
 ---
 
@@ -18,10 +22,12 @@ A modern and elegant web application for booking beauty services, designed to si
 
 Users can easily book appointments through an intuitive interface:
 
-* browse available services
-* select date and time
+* browse categories, services and gallery
+* select one or more services
+* pick a date and time from a live availability calendar
+  * working hours are respected
+  * already booked slots are unavailable
 * enter personal information:
-
   * full name
   * phone number
   * email address
@@ -30,6 +36,17 @@ After booking:
 
 * the appointment is created with **"pending"** status
 * a confirmation page is displayed
+* an email arrives with a **private management link**
+
+### 🔗 Managing an appointment
+
+Through the private link in the email, the client can:
+
+* check the current status
+* **reschedule** the appointment (it goes back to *pending* for the owner to confirm)
+* **cancel** the appointment
+
+Changes are possible up to 24 hours before the appointment.
 
 ---
 
@@ -38,35 +55,45 @@ After booking:
 The admin panel is protected and accessible **only to the salon owner**:
 
 * authentication is handled via Clerk
-* only a predefined email is allowed
+* access is limited to a predefined list of admin user IDs
 * all other users are blocked and redirected
+* the same check is enforced on the server for every admin API route, not only in the interface
 
 ---
 
 ## 🛠️ Admin Capabilities
 
-### 📅 Appointment Management
+### 📊 Dashboard
 
-* view all bookings
-* accept appointments
-* reject appointments
+* appointment statistics by status
+* revenue overview and most popular services
+* latest bookings
+* daily to-do list with a calendar
 
 ---
 
-### 💇‍♀️ Service Management
+### 📅 Appointment Management
 
-* create new services
-* update existing services
-* delete services
-* upload and manage service images
+* calendar and list of all bookings
+* accept, reject or cancel appointments
+* reschedule appointments
+* clients are notified by email automatically
+
+---
+
+### 💇‍♀️ Service and Category Management
+
+* create, update and delete services
+* set price, discount and duration
+* organize services by categories
+* upload and manage images
 
 ---
 
 ### 🖼️ Gallery Management
 
 * organize images by categories (e.g. hair, nails, makeup)
-* add new images
-* edit and delete images
+* add, edit and delete images
 
 ---
 
@@ -74,11 +101,10 @@ The admin panel is protected and accessible **only to the salon owner**:
 
 * update homepage banner
 * edit salon information:
-
-  * working hours
+  * working hours per day
   * phone number
-  * salon address
-* full control over application content
+  * email and salon address
+  * description shown on the "About us" page
 
 ---
 
@@ -86,12 +112,13 @@ The admin panel is protected and accessible **only to the salon owner**:
 
 1. User selects service, date, and time
 2. User enters personal information
-3. Appointment is created with **"pending"** status
-4. Admin reviews the request and:
-
+3. The server validates the request (working hours, availability, price) and creates the appointment with **"pending"** status
+4. User receives an email with a private link to manage the appointment
+5. Admin reviews the request and:
    * ✅ accepts the appointment
    * ❌ rejects the appointment
-5. User receives an email notification with the updated status
+6. User receives an email notification with the updated status
+7. If the client reschedules or cancels via the private link, the owner is notified by email
 
 ---
 
@@ -99,36 +126,54 @@ The admin panel is protected and accessible **only to the salon owner**:
 
 The system automatically sends emails when:
 
-* an appointment is accepted
-* an appointment is rejected
+* a booking request is received (with the private link)
+* an appointment is accepted, rejected or cancelled
+* a client reschedules or cancels (sent to the owner)
+
+---
+
+## 🛡️ Security
+
+* **Private booking links:** every appointment gets a long random token. Only its hash is stored in the database, so links cannot be guessed or recovered from the database.
+* **Server-side validation:** prices, duration, working hours, booking horizon and overlapping appointments are all checked on the server, never trusted from the browser.
+* **Protected admin API:** every route that changes data or returns personal data requires an authenticated admin.
+* **Privacy by design:** the public availability endpoint returns only time slots, never client data.
+* **Rate limiting:** public endpoints are limited per IP address (Upstash Redis).
+* **Email safety:** user input is escaped before being placed into emails.
 
 ---
 
 ## 🧰 Tech Stack
 
-| Technology      | Description          |
-| --------------- | -------------------- |
-| Next.js         | Full-stack framework |
-| React           | UI library           |
-| TypeScript      | Static typing        |
-| Tailwind CSS    | Styling              |
-| MongoDB         | Database             |
-| Mongoose        | ODM                  |
-| Clerk           | Admin authentication |
-| UploadThing     | File uploads         |
-| React Hook Form | Form handling        |
-| Zod             | Validation           |
-| Nodemailer      | Email service        |
-| Framer Motion   | Animations           |
+| Technology       | Description                         |
+| ---------------- | ----------------------------------- |
+| Next.js          | Full-stack framework (App Router)   |
+| React            | UI library                          |
+| TypeScript       | Static typing                       |
+| Tailwind CSS     | Styling                             |
+| shadcn/ui        | UI components                       |
+| MongoDB          | Database                            |
+| Mongoose         | ODM                                 |
+| Clerk            | Admin authentication                |
+| UploadThing      | File uploads                        |
+| React Hook Form  | Form handling                       |
+| Zod              | Validation                          |
+| Nodemailer       | Email service                       |
+| Upstash Redis    | Rate limiting                       |
+| date-fns         | Date handling (time zone aware)     |
+| Framer Motion    | Animations                          |
 
 ---
 
 ## 📦 Installation & Setup
 
+**Requirements:** Node.js 20.9 or newer, a MongoDB database, and accounts for Clerk, UploadThing and Upstash.
+
 ```bash
-git clone https://github.com/your-username/beauty-studio.git
+git clone https://github.com/NevenaMitic/beauty-studio.git
 cd beauty-studio
 npm install
+cp .env.example .env.local   # then fill in the values
 npm run dev
 ```
 
@@ -138,38 +183,49 @@ The app will be available at:
 http://localhost:3000
 ```
 
+### First run
+
+1. Sign in at `/login` with your Clerk account and add its user ID to `ADMIN_USER_IDS`
+2. Open the admin panel, then **Informacije o salonu**, and set the working hours and contact details (booking is not possible without working hours)
+3. Add categories and services
+
 ---
 
 ## ⚙️ Environment Variables
 
-Create a `.env.local` file in the root directory:
+Copy `.env.example` to `.env.local` in the root directory and fill in the values:
 
-```env
-MONGODB_URI=
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | MongoDB connection string |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key |
+| `CLERK_SECRET_KEY` | Clerk secret key |
+| `ADMIN_USER_IDS` | Comma-separated Clerk user IDs allowed to access the admin panel |
+| `NEXT_PUBLIC_SITE_URL` | Public URL of the site, used in email links (no trailing slash) |
+| `OWNER_EMAIL` | Email that receives notifications about client changes and cancellations |
+| `EMAIL_USER` | Gmail address used to send emails |
+| `EMAIL_PASS` | Gmail app password |
+| `UPLOADTHING_TOKEN` | UploadThing token |
+| `UPSTASH_REDIS_REST_URL` | Upstash Redis REST URL |
+| `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST token |
 
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
-CLERK_SECRET_KEY=
-
-UPLOADTHING_SECRET=
-UPLOADTHING_APP_ID=
-
-EMAIL_USER=
-EMAIL_PASS=
-
-ADMIN_EMAIL=your-email@example.com
-```
+> Rate limiting is skipped when the Upstash variables are missing. That is convenient locally, but they must be set in production.
 
 ---
 
 ## 📁 Project Structure
 
 ```
-/app        → pages and routing
-/components → UI components
-/lib        → utilities and configs
-/models     → database models
-/api        → backend logic
-/public     → static files
+/app
+  /(client)     → public pages (home, services, gallery, booking, contact...)
+  /(user)       → login and unauthorized pages
+  /admin        → protected admin panel
+  /api          → backend route handlers
+/components     → UI components
+/lib            → utilities, auth, booking rules, email, rate limiting
+/models         → database models
+/public         → static files
+proxy.ts        → route protection (Clerk middleware)
 ```
 
 ---
@@ -185,6 +241,14 @@ npm run lint    # lint code
 
 ---
 
+## 🚀 Deployment
+
+The app is deployed on [Vercel](https://vercel.com/). Add all environment variables in the project settings, make sure the MongoDB network access allows the connection, and redeploy after changing variables.
+
+> Clerk production instances require a custom domain, so a `*.vercel.app` deployment uses a Clerk development instance.
+
+---
+
 ## 🎯 Project Goal
 
 The goal of this application is to digitize beauty salon operations by:
@@ -195,20 +259,20 @@ The goal of this application is to digitize beauty salon operations by:
 
 ---
 
-## 🚀 Future Improvements
+## 🔮 Future Improvements
 
 Potential enhancements include:
 
 * online payments
 * SMS notifications
-* user accounts
+* optional user accounts
+* multiple languages
 * mobile application
 
 ---
 
 ## 👩‍💻 Author
 
-Nevena Mitić
+**Nevena Mitić**
 
----
-
+[GitHub](https://github.com/NevenaMitic)

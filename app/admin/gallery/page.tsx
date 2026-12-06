@@ -10,8 +10,6 @@ import { Button } from "@/components/ui/button"
 import UploadImage from "@/components/admin/UploadImage"
 import DeleteButton from "@/components/ui/delete-button"
 
-
-
 interface Category {
   _id: string
   name: string
@@ -172,19 +170,12 @@ function GalleryPage() {
                       onConfirm={() => handleDeleteImage(img)}
                     />
                   </div>
-
                 </div>
-
               ))}
-
             </div>
-
           </CardContent>
-
         </Card>
-
       )}
-
     </div>
   )
 }

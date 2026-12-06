@@ -60,7 +60,7 @@ function CategoriesPage() {
           Kategorije
         </h1>
 
-        {/* MOBILE SHEET */}
+        {/* Telefon */}
 
         <Sheet open={open} onOpenChange={setOpen}>
 
@@ -92,11 +92,8 @@ function CategoriesPage() {
                 setOpen(false)
               }}
             />
-
           </SheetContent>
-
         </Sheet>
-
       </div>
 
       <Separator className="my-4" />
@@ -129,9 +126,7 @@ function CategoriesPage() {
           />
 
         </div>
-
       </div>
-
     </div>
   )
 }

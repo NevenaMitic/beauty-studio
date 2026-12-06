@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { Calendar } from "../../ui/calendar";
 import { Input } from "../../ui/input";
 import { srLatn } from "date-fns/locale";
+import { toast } from "sonner";
 
 type Todo = {
   _id: string;
@@ -24,67 +25,92 @@ const TodoList = () => {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [newTodo, setNewTodo] = useState("");
 
-  const formattedDate = date ? format(date, "dd-mm-yyyy") : "";
+  const formattedDate = date ? format(date, "yyyy-MM-dd") : "";
 
-  // 🔥 FETCH TODOS
+  // FETCH
   useEffect(() => {
     if (!formattedDate) return;
 
+    let cancelled = false;
+
     const fetchTodos = async () => {
-      const res = await fetch(`/api/todos?date=${formattedDate}`);
-      const data = await res.json();
-      setTodos(data);
+      try {
+        const res = await fetch(`/api/todos?date=${formattedDate}`);
+        if (!res.ok) throw new Error(`todos -> ${res.status}`);
+
+        const data = await res.json();
+        if (!cancelled) setTodos(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          setTodos([]);
+          toast.error("Greška pri učitavanju zadataka");
+        }
+      }
     };
 
     fetchTodos();
+    return () => {
+      cancelled = true;
+    };
   }, [formattedDate]);
 
-  // ➕ ADD TODO
+  // ADD
   const addTodo = async () => {
-    if (!newTodo.trim()) return;
+    const text = newTodo.trim();
+    if (!text || !formattedDate) return;
 
-    const res = await fetch("/api/todos", {
-      method: "POST",
-      body: JSON.stringify({
-        text: newTodo,
-        date: formattedDate,
-      }),
-    });
+    try {
+      const res = await fetch("/api/todos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, date: formattedDate }),
+      });
+      if (!res.ok) throw new Error(`todos -> ${res.status}`);
 
-    const data = await res.json();
-    setTodos((prev) => [data, ...prev]);
-    setNewTodo("");
+      const data = await res.json();
+      setTodos((prev) => [data, ...prev]);
+      setNewTodo("");
+    } catch (err) {
+      console.error(err);
+      toast.error("Zadatak nije sačuvan");
+    }
   };
 
-  // ✅ TOGGLE
+  // TOGGLE
   const toggleTodo = async (id: string, completed: boolean) => {
-    await fetch("/api/todos", {
-      method: "PATCH",
-      body: JSON.stringify({ id, completed }),
-    });
+    try {
+      const res = await fetch("/api/todos", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, completed }),
+      });
+      if (!res.ok) throw new Error(`todos -> ${res.status}`);
 
-    setTodos((prev) =>
-      prev.map((t) =>
-        t._id === id ? { ...t, completed } : t
-      )
-    );
+      setTodos((prev) =>
+        prev.map((t) => (t._id === id ? { ...t, completed } : t))
+      );
+    } catch (err) {
+      console.error(err);
+      toast.error("Izmena nije sačuvana");
+    }
   };
 
   return (
     <div>
       <h1 className="text-lg font-medium mb-4">Lista obaveza</h1>
 
-      {/* 📅 DATE PICKER */}
+      {/* DATE PICKER */}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button className="w-full text-black dark:text-white">
             <CalendarIcon />
-           {date ? format(date, "PPP", { locale: srLatn }) : "Izaberite datum"}
+            {date ? format(date, "PPP", { locale: srLatn }) : "Izaberite datum"}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="p-0 w-auto">
           <Calendar
-          className="text-black dark:text-white"
+            className="text-black dark:text-white"
             mode="single"
             selected={date}
             locale={srLatn}
@@ -96,17 +122,22 @@ const TodoList = () => {
         </PopoverContent>
       </Popover>
 
-      {/* ➕ ADD */}
+      {/* ADD */}
       <div className="flex gap-2 mt-3">
         <Input
           placeholder="Dodaj zadatak..."
           value={newTodo}
           onChange={(e) => setNewTodo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") addTodo();
+          }}
         />
-        <Button onClick={addTodo} className="text-black dark:text-white">+</Button>
+        <Button onClick={addTodo} className="text-black dark:text-white">
+          +
+        </Button>
       </div>
 
-      {/* 📋 LIST */}
+      {/* LIST */}
       <ScrollArea className="max-h-70 mt-3">
         <div className="flex flex-col gap-2">
           {todos.length === 0 && (
@@ -120,15 +151,11 @@ const TodoList = () => {
               <div className="flex items-center gap-4">
                 <Checkbox
                   checked={todo.completed}
-                  onCheckedChange={(val) =>
-                    toggleTodo(todo._id, !!val)
-                  }
+                  onCheckedChange={(val) => toggleTodo(todo._id, !!val)}
                 />
                 <span
                   className={`text-sm ${
-                    todo.completed
-                      ? "line-through text-muted-foreground"
-                      : ""
+                    todo.completed ? "line-through text-muted-foreground" : ""
                   }`}
                 >
                   {todo.text}

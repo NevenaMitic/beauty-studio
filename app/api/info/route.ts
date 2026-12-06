@@ -1,9 +1,7 @@
-// app/api/info/route.ts
 import { connectDB } from "@/lib/db"
 import Info from "@/models/Info"
 import { requireAdmin, forbidden } from "@/lib/Auth"
 
-// CITANJE (javno: radno vreme, telefon, adresa se prikazuju na sajtu)
 export async function GET() {
   try {
     await connectDB()

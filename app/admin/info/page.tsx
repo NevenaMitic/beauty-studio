@@ -27,7 +27,7 @@ const days = [
   { label: "Nedelja", value: "0" },
 ]
 
-// SCHEMA
+// ŠEMA
 const InfoFormSchema = z.object({
   address: z.string().min(1, "Adresa je obavezna").max(300),
   phone: z.string().min(1, "Telefon je obavezan"),

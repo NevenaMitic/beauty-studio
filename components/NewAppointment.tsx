@@ -32,7 +32,6 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>
 
-// Ovo je samo prikaz. Pravu cenu uvek računa server.
 const getFinalPrice = (s: Service) =>
   s.discount && s.discount > 0 ? s.price * (1 - s.discount / 100) : s.price
 
@@ -75,11 +74,10 @@ export default function NewAppointment({
     try {
       setBusy(await getJson<BusySlot[]>(AVAILABILITY_URL))
     } catch {
-      /* nije kritično, kalendar ostaje kakav je bio */
     }
   }, [])
 
-  // Učitavanje podataka (jednom po izboru usluga)
+  // Učitavanje podataka
   const idsKey = serviceIds.join(",")
 
   useEffect(() => {

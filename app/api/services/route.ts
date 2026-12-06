@@ -1,4 +1,3 @@
-// app/api/services/route.ts
 import { NextResponse } from "next/server"
 import mongoose from "mongoose"
 import Service from "@/models/Service"
@@ -7,7 +6,6 @@ import { connectDB } from "@/lib/db"
 import { forbidden, requireAdmin } from "@/lib/Auth"
 
 
-// CREATE (samo admin)
 export async function POST(req: Request) {
   if (!(await requireAdmin())) return forbidden()
 
@@ -31,7 +29,6 @@ export async function POST(req: Request) {
   }
 }
 
-// LISTA (javno, sajt je prikazuje svima)
 export async function GET(req: Request) {
   try {
     await connectDB()

@@ -143,7 +143,7 @@ export default function GalleryPage() {
         )}
       </div>
 
-      {/* FULLSCREEN MODAL */}
+      {/* FULLSCREEN MODEL */}
       {activeImage && (
         <div
           className="fixed inset-0 bg-black/90 flex items-center justify-center z-50 cursor-pointer"

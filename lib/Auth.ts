@@ -1,7 +1,6 @@
 import { auth } from "@clerk/nextjs/server"
 import { NextResponse } from "next/server"
 
-// ADMIN_USER_IDS=user_abc123,user_def456  (Clerk dashboard -> Users -> User ID)
 export async function requireAdmin() {
   const { userId } = await auth()
   const admins = (process.env.ADMIN_USER_IDS ?? "")

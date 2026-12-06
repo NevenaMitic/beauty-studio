@@ -51,7 +51,7 @@ export default function ContactPage() {
     fetchInfo()
   }, [])
 
-  // LOADING UI
+  // ucitavanje skeleton-a dok se info ne ucita
   if (loading) {
     return (
       <div className="relative min-h-screen px-6 py-16 flex items-center justify-center overflow-hidden">
@@ -64,14 +64,14 @@ export default function ContactPage() {
 
         <div className="relative z-10 max-w-5xl w-full grid md:grid-cols-2 gap-10">
 
-          {/* LEFT skeleton */}
+          {/* Levi skeleton */}
           <div className="space-y-4">
             <LoadingSkeleton count={3} className="h-6" />
             <LoadingSkeleton className="h-24" />
             <LoadingSkeleton className="h-10" />
           </div>
 
-          {/* RIGHT skeleton */}
+          {/* Desni skeleton */}
           <div className="space-y-3">
             <LoadingSkeleton count={7} className="h-6" />
           </div>
@@ -90,10 +90,10 @@ export default function ContactPage() {
       <div className="absolute -top-20 -left-20 w-72 h-72 bg-orange-500/20 rounded-full blur-3xl" />
       <div className="absolute bottom-0 right-0 w-72 h-72 bg-pink-500/20 rounded-full blur-3xl" />
 
-      {/* CONTENT */}
+      {/* Sadržaj */}
       <div className="relative z-10 max-w-5xl w-full grid md:grid-cols-2 gap-10">
 
-        {/* LEFT */}
+        {/* Levo */}
         <div className="space-y-6">
           <h1 className="text-3xl font-light">Kontakt</h1>
 
@@ -134,7 +134,7 @@ export default function ContactPage() {
           </div>
         </div>
 
-        {/* DESNO */}
+        {/* Desno */}
         <div className="border border-primary backdrop-blur-md rounded-2xl p-6 shadow-2xl transition hover:scale-[1.02]">
           <h2 className="text-3xl font-light mb-6 flex items-center gap-2">
             <Clock className="text-primary" />

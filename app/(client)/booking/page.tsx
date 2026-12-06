@@ -1,4 +1,3 @@
-// app/(client)/booking/page.tsx
 import BookingShell from "@/components/BookingShell"
 import NewAppointment from "@/components/NewAppointment"
 

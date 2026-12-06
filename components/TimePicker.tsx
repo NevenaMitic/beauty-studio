@@ -3,7 +3,6 @@
 import { useState } from "react"
 import type { Service, Info } from "@/types"
 
-// Radi i sa punim terminima (admin) i sa javnim /availability podacima (klijent)
 type BusySlot = {
   _id?: string
   date: string

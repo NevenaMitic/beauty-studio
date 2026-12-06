@@ -11,7 +11,6 @@ export const ourFileRouter = {
       maxFileCount: 10,
     },
   })
-    // Pre svakog otpremanja: samo admin sme da otprema fajlove
     .middleware(async () => {
       const userId = await requireAdmin()
       if (!userId) throw new UploadThingError("Zabranjen pristup")

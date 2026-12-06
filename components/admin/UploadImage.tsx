@@ -110,7 +110,6 @@ export default function UploadImage({
 
         </div>
       )}
-
     </div>
   )
 }

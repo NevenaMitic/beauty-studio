@@ -33,7 +33,6 @@ function getLimiter(kind: Kind) {
   return limiters[kind]!
 }
 
-// Na Vercelu x-forwarded-for postavlja sama platforma
 function clientIp(req: Request) {
   return (
     req.headers.get("x-forwarded-for")?.split(",")[0].trim() ||

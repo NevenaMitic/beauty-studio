@@ -1,4 +1,3 @@
-// app/api/appointments/[id]/route.ts  (SAMO ADMIN)
 import { NextResponse } from "next/server"
 import mongoose from "mongoose"
 

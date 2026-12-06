@@ -172,9 +172,11 @@ function SideBar() {
             {/* FOOTER */}
             <SidebarFooter>
                 <SidebarMenu>
-                    <SidebarMenuItem className="flex items-center gap-4">
+                    <SidebarMenuItem className="flex items-center gap-4 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0">
                         <UserButton />
-                        <span>{user.firstName} {user.lastName}</span>
+                        <span className="truncate group-data-[collapsible=icon]:hidden">
+                            {user.firstName} {user.lastName}
+                        </span>
                     </SidebarMenuItem>
                 </SidebarMenu>
             </SidebarFooter>

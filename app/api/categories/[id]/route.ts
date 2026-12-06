@@ -1,4 +1,3 @@
-// app/api/categories/[id]/route.ts
 import mongoose from "mongoose"
 import { connectDB } from "@/lib/db"
 import Category from "@/models/Category"

@@ -1,4 +1,3 @@
-// app/admin/layout.tsx
 import NavBar from "@/components/admin/NavBar"
 import SideBar from "@/components/admin/SideBar"
 import { ThemeProvider } from "@/components/providers/ThemeProvider"
@@ -17,7 +16,7 @@ export default async function AdminLayout({
   const { userId } = await auth()
   if (!userId) redirect("/login")
 
-  // ulogovan, ali nije vlasnik (isto pravilo kao u API rutama)
+  // ulogovan, ali nije vlasnik
   if (!(await requireAdmin())) redirect("/unauthorized")
 
   const cookieStore = await cookies()

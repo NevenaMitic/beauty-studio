@@ -1,4 +1,3 @@
-// app/api/services/[id]/route.ts  (samo admin)
 import { NextResponse } from "next/server"
 import mongoose from "mongoose"
 import Service from "@/models/Service"

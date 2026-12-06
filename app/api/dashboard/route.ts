@@ -1,4 +1,3 @@
-// app/api/dashboard/route.ts  (samo admin)
 import { NextResponse } from "next/server"
 import { connectDB } from "@/lib/db"
 import Appointment from "@/models/Appointment"
@@ -6,7 +5,6 @@ import Service from "@/models/Service"
 import { requireAdmin, forbidden } from "@/lib/Auth"
 
 export async function GET() {
-  // Ovde ima imena, telefona i mejlova klijenata, pa ovo sme samo admin
   if (!(await requireAdmin())) return forbidden()
 
   try {

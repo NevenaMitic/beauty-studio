@@ -1,4 +1,3 @@
-// app/api/categories/route.ts
 import { connectDB } from "@/lib/db"
 import Category from "@/models/Category"
 import { requireAdmin, forbidden } from "@/lib/Auth"

@@ -15,17 +15,17 @@ type Props = {
 export default function ServiceList({
   services,
   onSelect,
-  selectedServices
+  selectedServices,
 }: Props) {
   const [search, setSearch] = useState("")
 
+  const query = search.trim().toLowerCase()
   const filtered = services.filter((s) =>
-    s.name.toLowerCase().includes(search.toLowerCase())
+    s.name.toLowerCase().includes(query)
   )
 
   return (
-    <div className="max-w-4xl mx-auto p-4">
-
+    <div className="w-full">
       {/* SEARCH */}
       <div className="mb-3 shadow-xl">
         <Input
@@ -36,79 +36,86 @@ export default function ServiceList({
       </div>
 
       {/* LIST */}
-      <div className="divide-y rounded-xl border overflow-hidden">
-
+      <div className="divide-y overflow-hidden rounded-xl border">
         {filtered.map((s) => {
           const isActive = s.status === "active"
-
-          const isSelected = selectedServices.some(
-            (sel) => sel._id === s._id
-          )
+          const isSelected = selectedServices.some((sel) => sel._id === s._id)
 
           const finalPrice = s.discount
-            ? s.price - (s.price * s.discount) / 100
+            ? Math.round(s.price - (s.price * s.discount) / 100)
             : s.price
 
           return (
             <div
               key={s._id}
+              role="button"
+              tabIndex={isActive ? 0 : -1}
+              aria-pressed={isSelected}
+              aria-disabled={!isActive}
               onClick={() => isActive && onSelect(s)}
-              className={`
-                flex gap-3 p-3 transition
-                ${isActive ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}
-                ${isSelected ? "border-l-4 border-primary bg-muted/40" : "hover:bg-muted"}
-              `}
+              onKeyDown={(e) => {
+                if (isActive && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault()
+                  onSelect(s)
+                }
+              }}
+              className={`flex gap-3 border-l-4 p-3 transition ${
+                isActive ? "cursor-pointer" : "cursor-not-allowed opacity-50"
+              } ${
+                isSelected
+                  ? "border-primary bg-muted/40"
+                  : "border-transparent hover:bg-muted"
+              }`}
             >
               {/* IMAGE */}
-              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-lg overflow-hidden border shrink-0">
+              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border sm:h-16 sm:w-16">
                 <Image
                   src={s.image}
                   alt={s.name}
                   fill
+                  sizes="64px"
                   className="object-cover"
                 />
               </div>
 
               {/* CONTENT */}
-              <div className="flex-1 flex flex-col justify-between">
-
-                {/* NAME */}
-                <h3 className="font-medium text-sm sm:text-base leading-tight">
+              <div className="flex flex-1 flex-col justify-between">
+                <h3 className="text-sm font-medium leading-tight sm:text-base">
                   {s.name}
                 </h3>
 
-                {/* BOTTOM ROW */}
-                <div className="flex items-center justify-between mt-1">
-
+                <div className="mt-1 flex items-center justify-between">
                   {/* LEFT: duration + badge */}
-                  <div className="flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground sm:text-sm">
                     <span>{s.duration} min</span>
 
                     {!isActive && (
-                      <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+                      <Badge
+                        variant="destructive"
+                        className="px-1.5 py-0 text-[10px]"
+                      >
                         Nije dostupno
                       </Badge>
                     )}
                   </div>
 
-                  {/* RIGHT: price */}
+                  {/* RIGHT: cena */}
                   <div className="text-right">
                     {s.discount ? (
                       <div className="flex flex-col items-end">
-                        <span className="text-[10px] md:text-sm line-through text-gray-400">
+                        <span className="text-[10px] text-gray-400 line-through md:text-sm">
                           {s.price} RSD
                         </span>
-                        <span className="font-semibold text-emerald-500 text-sm md:text-base">
+                        <span className="text-sm font-semibold text-emerald-500 md:text-base">
                           {finalPrice} RSD
                         </span>
                       </div>
                     ) : (
-                      <span className="font-semibold text-sm md:text-base">
+                      <span className="text-sm font-semibold md:text-base">
                         {s.price} RSD
                       </span>
                     )}
                   </div>
-
                 </div>
               </div>
             </div>
@@ -120,7 +127,6 @@ export default function ServiceList({
             Nema pronađenih usluga.
           </div>
         )}
-
       </div>
     </div>
   )
