@@ -32,6 +32,14 @@ const toMinutes = (hhmm: string) => {
 
 const toHHMM = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`
 
+// 330 -> "5 h 30 min", 120 -> "2 h", 45 -> "45 min"
+const formatDuration = (min: number) => {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  if (h && m) return `${h} h ${m} min`
+  return h ? `${h} h` : `${m} min`
+}
+
 // Današnji datum i vreme u Beogradu, bez obzira na vremensku zonu browsera
 function nowInBelgrade() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -140,6 +148,27 @@ export default function TimePicker({
 
   const selected = days[selectedDay]
   const slots = generateSlots(selected.dayIndex)
+  const availableSlots = slots.filter((time) =>
+    isSlotAvailable(selected.fullDate, time, selected.dayIndex)
+  )
+
+  // Objašnjenje klijentu: koliko traju usluge i do kada termin može da počne
+  const workingDay = info.workingHours[selected.dayIndex]
+  let hint = ""
+
+  if (workingDay && totalDuration > 0) {
+    const duration = formatDuration(totalDuration)
+    const dayLength = toMinutes(workingDay.end) - toMinutes(workingDay.start)
+    const lastFree = availableSlots[availableSlots.length - 1]
+
+    if (totalDuration > dayLength) {
+      hint = `Izabrane usluge traju ${duration} i ne mogu da se završe u jednom radnom danu.`
+    } else if (!lastFree) {
+      hint = `Trajanje: ${duration}. Za ovaj dan nema slobodnog termina te dužine, izaberite drugi dan.`
+    } else {
+      hint = `Trajanje: ${duration}. Poslednji slobodan početak za ovaj dan je ${lastFree}.`
+    }
+  }
 
   // Kad se promeni dan ili nedelja, izbor se poništava i u formi
   const clearSelection = () => {
@@ -155,9 +184,6 @@ export default function TimePicker({
     clearSelection()
   }
 
-  const handlePrevWeek = () => goToWeek(weekOffset - 1)
-  const handleNextWeek = () => goToWeek(weekOffset + 1)
-
   return (
     <div className="space-y-4">
       {/* HEADER */}
@@ -166,7 +192,7 @@ export default function TimePicker({
           <button
             type="button"
             aria-label="Prethodna nedelja"
-            onClick={handlePrevWeek}
+            onClick={() => goToWeek(weekOffset - 1)}
             disabled={weekOffset === 0}
           >
             {"<"}
@@ -182,7 +208,7 @@ export default function TimePicker({
           <button
             type="button"
             aria-label="Sledeća nedelja"
-            onClick={handleNextWeek}
+            onClick={() => goToWeek(weekOffset + 1)}
             disabled={weekOffset >= MAX_WEEKS}
           >
             {">"}
@@ -225,11 +251,7 @@ export default function TimePicker({
         )}
 
         {slots.map((time) => {
-          const available = isSlotAvailable(
-            selected.fullDate,
-            time,
-            selected.dayIndex
-          )
+          const available = availableSlots.includes(time)
           const isSelected = selectedTime === time
 
           return (
@@ -252,6 +274,9 @@ export default function TimePicker({
           )
         })}
       </div>
+
+      {/* OBJAŠNJENJE */}
+      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

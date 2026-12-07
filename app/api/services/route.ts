@@ -4,6 +4,7 @@ import Service from "@/models/Service"
 import { ServiceSchema } from "@/lib/validations/service"
 import { connectDB } from "@/lib/db"
 import { forbidden, requireAdmin } from "@/lib/Auth"
+import "@/models/Category"
 
 
 export async function POST(req: Request) {

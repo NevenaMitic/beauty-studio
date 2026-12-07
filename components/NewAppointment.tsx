@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input"
 import TimePicker from "@/components/TimePicker"
 import LoadingSkeleton from "@/components/LoadingSkeleton"
 import type { Service, Info } from "@/types"
+import { phoneSchema } from "@/lib/validations/phone"
 
 // Zauzeti termini koje vraća /availability: samo datum, vreme i trajanje, bez ličnih podataka
 type BusySlot = { date: string; time: string; totalDuration?: number }
@@ -23,10 +24,7 @@ const formSchema = z.object({
   date: z.string().min(1, "Izaberite datum"),
   time: z.string().min(1, "Izaberite vreme"),
   name: z.string().trim().min(2, "Ime mora imati bar 2 karaktera").max(80),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^[+()\d\s-]{6,20}$/, "Unesite validan telefon"),
+  phone: phoneSchema,
   email: z.string().trim().email("Neispravan email"),
 })
 
@@ -253,7 +251,7 @@ export default function NewAppointment({
 
               <div className="space-y-1">
                 <Input
-                  placeholder="Telefon"
+                  placeholder="Telefon (06x xxx xxxx)"
                   type="tel"
                   autoComplete="tel"
                   {...form.register("phone")}

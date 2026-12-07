@@ -71,14 +71,11 @@ export default function AppointmentsPage() {
     }
   }
 
-  const getServiceNames = (services: (string | any)[]) => {
-    const names = services
-      .map((s) => (typeof s === "string" ? "" : s.name))
-      .filter(Boolean)
-
-    if (names.length <= 2) return names.join(", ")
-    return `${names.slice(0, 2).join(", ")} +${names.length - 2}`
-  }
+  const getServiceNames = (services: Appointment["services"]) =>
+  services
+    .map((s) => (typeof s === "string" ? "" : s.name))
+    .filter(Boolean)
+    .join(", ")
 
   // STAT
   const pending = appointments.filter(a => a.status === "pending").length
